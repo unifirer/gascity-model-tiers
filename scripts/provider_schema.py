@@ -347,9 +347,9 @@ def render(rows, label):
                              "read profiles.go by hand")
             else:
                 schemaless.append(r["name"])
-                notes.append("NO schema: option_defaults unusable, tier via args_append")
+                notes.append("NO schema: option_defaults unusable; on a built-in-derived preset carry the tier via args_append (custom providers: see below)")
         elif not unresolved and "model" not in r["opts"] and "effort" not in r["opts"]:
-            notes.append("declares no model/effort option: carry those via args_append")
+            notes.append("declares no model/effort option: carry those via args_append on a built-in-derived preset, or a declared options_schema")
         if unresolved:
             notes.append("unresolved helper(s) %s: confirm by hand" % ", ".join(unresolved))
         if eff:
@@ -375,7 +375,8 @@ def render(rows, label):
               % ", ".join(unreadable))
     print("\n'closed' = a value must be one of the declared choices; 'open' = any value is "
           "passed through to the CLI.\nRows are read from source text; confirm anything "
-          "surprising against `gc config show`.")
+          "surprising against `gc config show`.\nNote: on a custom (base = \"\") provider, args_append may never "
+          "reach the launch — verify with the launched command before relying on it.")
 
 
 def main():

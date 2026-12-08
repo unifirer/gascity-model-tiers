@@ -181,16 +181,19 @@ gc start
 gc session new jcode-worker --no-attach
 ```
 
-Do **not** verify with `gc session attach` without a session id: on `v1.5.1`
-it refuses an ACP session with `agent "<a>" uses ACP transport (no terminal to
-attach to)` — that refusal is the transport working, not a failure. Confirm
-instead that the session was created over ACP: `gc session new jcode-worker
---no-attach` prints the session id (`Session gc-1 created from template
-"jcode-worker".`), and that session's create event in `.gc/events.jsonl`
-carries `"transport": "acp"`. Pass the **session id** (`gc-1`), not the
-template name, to `gc session peek` / `gc session attach` — both report
-`session not found: "jcode-worker"` for a template name (verified). Then check
-the launched process's arguments (below).
+Do **not** verify an ACP session with `gc session attach`: on `v1.5.1`
+attaching to one is refused with `agent "<a>" uses ACP transport (no terminal
+to attach to)` — that refusal is the transport working, not a failure.
+Confirm instead that the session was created over ACP: the session's create
+event in `.gc/events.jsonl` carries `"transport": "acp"` together with the
+tier's provider name (for example a `worker.operation` create with
+`"provider": "jcode-med"`), the session bead records the launched `command`
+(so the tier flags are visible there as well as in the process itself), and
+`gc session new jcode-worker --no-attach` reports the new session without
+error. Pass the **session id**, not the template name, to `gc session peek`
+/ `gc session attach`: a template name does not resolve to a session
+(`session not found: "<template>"` where the lookup reaches that check).
+Then check the launched process's arguments (below).
 
 Use `gc doctor` and the provider-readiness check to confirm gascity sees the
 provider as healthy before sending real work at it with `bd create` /

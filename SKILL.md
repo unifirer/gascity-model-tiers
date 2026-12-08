@@ -361,21 +361,25 @@ Notes:
    to tiering: on a city that doesn't import the `core` / `bd` packs, every `gc`
    command prints `warning: this city does not import required builtin pack(s)`
    first, and `gc start --dry-run` aborts with a list of missing runtime
-   dependencies (`tmux`, `jq`, `git`, `dolt`, `bd`, `pgrep`, `lsof`) before it
-   lists anything — verified on `v1.5.1`, where the abort names each missing
+   dependencies (`tmux`, `jq`, `dolt` on the host this was checked on;
+   `git`, `bd`, `pgrep`, `lsof` are probed on other hosts) before it lists
+   anything — verified on `v1.5.1`, where the abort names each missing
    dependency with an install hint (`gc-fatal: gc start failed`). `gc agent
    list` works without either; the imports and the
    runtime belong to `gascity-install`.
 5. For agents on a custom ACP provider, confirm the transport itself came up
-   healthy. Do **not** use `gc session attach` for this: on `v1.5.1` it refuses
-   an ACP session outright (`agent "<a>" uses ACP transport (no terminal to
-   attach to)`), which is the correct behaviour, not a fallback. Instead
-   confirm the session was created over ACP — `gc session new <agent>` prints
-   the session id (for example `Session gc-1 created from template "<agent>".`),
-   and that session's create event in `.gc/events.jsonl` carries
-   `"transport": "acp"` — then check the launched process (item 6). Pass the
-   session id, not the template name, to `gc session peek` / `gc session
-   attach`: both report `session not found: "<template>"` for a template name.
+   healthy. Do **not** use `gc session attach` to verify an ACP session: on
+   `v1.5.1` attaching to one is refused (`agent "<a>" uses ACP transport (no
+   terminal to attach to)`) — that refusal is the transport working, not a
+   failure. Confirm instead that the session was created over ACP: the
+   session's create event in `.gc/events.jsonl` carries `"transport": "acp"`
+   together with the tier's provider name, and the session bead records the
+   launched `command` — so the tier flags are visible there as well as in the
+   process itself (item 6) — and `gc session new <agent> --no-attach`
+   reports the new session without error. Pass the **session id**, not the
+   template name, to `gc session peek` / `gc session attach`: a template name
+   does not resolve to a session (`session not found: "<template>"` where the
+   lookup reaches that check).
    (`references/acp-providers.md`, step 5.)
 6. Nothing above launches a session, so the only proof that a tier flag reaches
    the CLI is the launched process itself. Look at its arguments once (for

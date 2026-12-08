@@ -181,37 +181,42 @@ A patch resolves only against agents that are actually imported. A pack listed
 in a registry but absent from the city's imports produces the "not found in
 merged config" error above. Check the city's imports (the root `pack.toml`, and
 `[rigs.imports.*]` for rig-scoped agents), and declare a missing one with
-`gc import add <source> [--version sha:<commit>]` — not `gc import install`.
-Tiering never requires touching the pack's own workflow or formula graph, only
-the agents' provider wiring.
+`gc import add <source> [--version sha:<commit>]`. Tiering never requires
+touching the pack's own workflow or formula graph, only the agents' provider
+wiring.
 
-**`gc import install` does not declare anything** (reproduced on `v1.5.1`). It
-installs what `packs.lock` already pins, and `packs.lock` is written by
-`gc import add`. Hand-writing `[imports.<binding>]` into `pack.toml` leaves the
-city failing with
+**Hand-writing a remote import works on `v1.5.1` (re-checked
+2026-12-08).** A hand-written `[imports.<binding>]` in `pack.toml` with a
+pinned `version = "sha:<commit>"` and no `packs.lock` at all loads, and its
+agents appear in `gc agent list` immediately (verified with the `bd` pack
+source, cold cache and warm alike). `gc import install` then fetches what
+`pack.toml` declares, prints `Installed N remote import(s) into ...`, and
+writes the `packs.lock` entries itself — so the older claim that hand-written
+remote imports dead-end here does not hold on this build; do not carry it
+forward. Two limits do hold: an import with **no** `version` pin resolves
+through tag listing (`git ls-remote --tags`), which needs `bash` and network
+on the host — pin the commit instead (an earlier `gc init` also pins every
+built-in import this way) — and a locked import whose cache entry is missing
+fails every config-reading command with
 
 ```
-city import "bd": remote import <url> is not installed (missing packs.lock);
-run "gc import install"
+city import "bd": remote import <url> is locked but not cached at
+/root/.gc/cache/repos/<hash>; run "gc import install"
 ```
 
-and running that command then exits **0 with no output** and changes nothing —
-the advice in the error message is a dead end, because there is no lock for it to
-install. Use `gc import add`, which fetches, writes `packs.lock`, and rewrites
-the `[imports.*]` entry itself (verified: `Added import "mini" from
-/work/packs/mini`, then `gc agent list` showed `mini.dog`, `mini.polecat`).
-Confirm with `gc import status` — it prints the `packs.lock` digest and one line
-per pack. Local paths are the cheapest way to exercise this: a directory with a
-`pack.toml` plus `agents/<name>/agent.toml` imports as a path source with no
-network.
+`gc import add` remains the supported way to declare a pack (it fetches,
+writes `packs.lock`, and rewrites the `[imports.*]` entry), and `gc import
+status` prints the `packs.lock` digest and one line per pack. Local paths
+are the cheapest way to exercise this: a directory with a `pack.toml` plus
+`agents/<name>/agent.toml` imports as a path source with no network.
 
-**Local-path exception (reproduced on `v1.5.1`).** The dead end above is for
-*remote* imports. A hand-written `[imports.<binding>]` whose `source` is a plain
-local path loads with no lock at all: the pack's agents appear in
-`gc agent list` immediately, and `gc import install` exits 0 printing
-`Installed 0 remote import(s) into ...` and writes a minimal `packs.lock`
-(`schema = 1` only). So hand-writing a local import is fine; hand-writing a
-remote one is the trap. The path must be in the form the running `gc` accepts:
-a Windows-absolute source (`C:/...`) written under a WSL `gc` is joined
-relative to the city directory and fails to load — use the path form `gc`
-itself runs with (re-checked 2026-12-08 with the host-mount path).
+**Local-path imports (reproduced on `v1.5.1`).** A hand-written
+`[imports.<binding>]` whose `source` is a plain local path loads with no lock
+at all: the pack's agents appear in `gc agent list` immediately. (Running
+`gc import install` afterwards still installs the city's remote imports and
+writes their `packs.lock` entries; the local source itself gets no lock
+entry, which `gc import status` shows as an empty version column.) The path
+must be in the form the running `gc` accepts: a Windows-absolute source
+(`C:/...`) written under a WSL `gc` is joined relative to the city directory
+and fails to load — use the path form `gc` itself runs with (re-checked
+2026-12-08 with the host-mount path).
