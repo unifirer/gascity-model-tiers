@@ -1,0 +1,375 @@
+---
+name: gascity-model-tiers
+description: Assign models, reasoning effort and providers to Gas City (gastownhall/gascity, `gc`) agents by role with a high/med/low/trivial intelligence-tier convention in city config, not hardcoded model names. Use whenever the user wants to tier agents; give some agents, roles, slots or rigs a different, cheaper or stronger model or effort; asks which role should get which model (smart vs cheap, costly/slow/dumb agents, easy routine jobs); or mentions providers, upstreams, option_defaults, args_append, provider presets, agent_defaults, patches.agent, patches.rigs or rigs.overrides, including tiering an imported pack's agents. Also use to wire a CLI that isn't a built-in preset via ACP (Agent Client Protocol; supports_acp, session = "acp", [session.acp], "speaks ACP", e.g. jcode) as a custom provider, and when config fails with "not in the options schema", "not found in merged config" or "missing referenced providers". For installing or repairing Gas City itself, use gascity-install instead.
+compatibility: Requires the Gas City CLI (`gc`) and a city directory (city.toml; pack.toml too on the current agents/ layout). Checking a provider's real option schema needs the gascity source for your build (`internal/worker/builtin/profiles.go`); scripts/provider_schema.py (Python 3, stdlib) reads a local copy or fetches one by commit or tag, or read it by hand. Custom ACP providers need the agent CLI on PATH. Schema facts are build-specific, so record `gc version` first.
+---
+
+# Gas City intelligence tiers by role
+
+Tiering records each agent role's **intelligence requirement** — `high`, `med`,
+`low` or `trivial` — and the real config that backs it. It is a convention
+layered on ordinary Gas City config, not a built-in feature; say so plainly if
+asked.
+
+**Scope:** tier assignment, the config surfaces that carry a tier, and wiring in
+the providers (built-in or custom/ACP) a tier is applied to. Installing,
+building or repairing Gas City itself (WSL build, beads/Dolt setup, storage-mode
+migration, error signatures) belongs to `gascity-install`; don't let bring-up
+notes accumulate here.
+
+## The tiers
+
+Gas City hardcodes no roles ("mayor", "polecat", "witness" are pack names, not
+platform concepts), so a tier has to be attached at the config layer, per agent.
+
+| Tier | Typical work | What a mistake costs |
+|---|---|---|
+| `high` | planning, architecture, cross-context reasoning, judgment calls | expensive to unwind |
+| `med` | the default: scoped, frequent, well-specified implementation work | moderate; usually caught in review |
+| `low` | monitoring/patrol loops, mechanical merge and housekeeping work | low bar, but volume or silent errors add up |
+| `trivial` | very easy, routine work that follows a fixed rule or template: relaying or reformatting text, exact-match routing or lookup, polling for a literal condition | cheap and obvious, or rejected by a deterministic check |
+
+Between `low` and `trivial`, choose `low` if the role has to interpret anything
+or a quiet mistake could propagate. An over-powered routine role wastes a little
+money; an under-powered one can corrupt work unnoticed.
+
+## Ground rules, and why
+
+1. **Ask which provider(s); never default to one.** Gas City ships ~18 built-in
+   worker providers (listed in `internal/worker/builtin/profiles.go`), and any
+   CLI that speaks ACP can be added as a custom one. A guessed provider yields a
+   config for a CLI the user doesn't run. Examples here use angle-bracket blanks
+   (`<provider>`, `<HIGH_MODEL>`, `<MODEL_FLAG>`) that you replace with what the
+   user gave you; `jcode` in the ACP reference is a stand-in CLI name. None of
+   them are preset ids.
+2. **Talk in tiers; never write a model string the user didn't give you.** Model
+   ids are renamed independently of Gas City, and a wrong one fails at launch or
+   is silently dropped. Keep `<HIGH_MODEL>` / `<MED_MODEL>` / `<LOW_MODEL>` /
+   `<TRIVIAL_MODEL>` until they answer: *"what model do you want for each tier
+   you're using on `<provider>`?"*
+3. **Effort is optional and not universal.** Whether a provider can express
+   effort, and which values it accepts, depends on the provider and the build.
+   Confirm per provider; keep `<HIGH_EFFORT>` … `<TRIVIAL_EFFORT>` placeholders
+   until then.
+4. **Tier labels are not effort values.** Gas City's effort vocabulary is
+   separate (`low · medium · high · xhigh · max`, a subset per provider), so
+   `med` is not `medium`, and how tiers map onto effort is the user's call.
+   Separating four tiers by effort alone takes four distinct steps, and some
+   providers accept fewer (three on `antigravity`), so effort may not separate
+   every tier everywhere; make up the difference with the model, or with a
+   provider-specific lower thinking level where the CLI has one. Where the
+   provider exposes enough steps, holding the model fixed and varying effort is
+   a legitimate, often more portable way to express tiers, since model ids get
+   renamed independently.
+5. **Confirm flag names and keys; don't write them from habit.** A wrong flag
+   fails the way a wrong model id does: at launch, or by being dropped. For a
+   provider whose tier travels through `args_append`, the CLI's own flags come
+   from the user or from `<cli> --help` (`omp` uses `--model` and `--thinking`).
+   A blank like `<MODEL_FLAG>` in an example is never a value to ship.
+
+## Workflow
+
+If you can't run commands in this session (plain chat), ask the user to run the
+`gc` and `python` commands below and paste the output. Don't guess the results.
+
+### Step 0 — Establish ground truth
+
+Schema facts are **build-specific**, and so is the config layout. Three habits
+prevent most past errors:
+
+1. **Record the build, and a doctor baseline.** `gc version`. If it says `dev`,
+   `go version -m "$(command -v gc)"` gives the module commit: the 12 hex digits
+   at the end of the pseudo-version (`…-20260911164125-2068171b4ad2`). A release
+   build such as `1.5.1` is identified by its tag (`v1.5.1`). Then run
+   `gc doctor` once and keep the output. Red lines that exist before you touch
+   anything (a legacy-layout warning, say) aren't yours to fix and shouldn't be
+   mistaken for damage from your edits.
+2. **Read what that build's built-in providers declare.**
+   `python <skill-dir>/scripts/provider_schema.py --commit <sha-or-tag>`
+   (`python3`, or `py -3` on Windows). `<skill-dir>` is the folder this SKILL.md
+   was loaded from; use its absolute path. The script needs neither `gc` nor
+   your city directory, so a bare `scripts/provider_schema.py` run from the city
+   folder fails with "can't open file". It shows, per provider, the options it
+   declares, the effort values, and which providers declare no schema at all.
+   A provider whose `OptionsSchema` is written in a shape the script can't
+   resolve is listed separately as "OptionsSchema not readable" — treat that as
+   unknown, not as schema-less, and read its entry by hand.
+   You can also pass a local `profiles.go`. Don't infer any of this from
+   `strings` on the binary: a hit for `effort` proves nothing about the provider
+   you're configuring. Custom ACP providers never appear in this catalog, by
+   design.
+
+   If the script is missing (a skill folder with no `scripts/` is an install
+   that predates it; update when convenient) or the network is blocked, don't
+   skip the step: read the catalog by hand, as described in
+   `references/provider-option-schemas.md`, "Reading `profiles.go` by hand".
+3. **Detect the agent layout.** The tier keys are the same in both layouts, but
+   the layouts are not interchangeable, and on `v1.5.1` only the pack layout
+   loads at all:
+   - *Pack layout (current):* `pack.toml` at the city root and an
+     `agents/<name>/` folder per agent — usually holding an `agent.toml` with
+     flat top-level keys such as `provider` and `option_defaults`. The folder
+     name is the agent's name and discovery is **folder-based**: `gc agent add`
+     writes the prompt template plus an `agent.toml` that stays empty until a
+     setting gives it content; either file alone is discovered, and a bare
+     `mkdir agents/foo` already shows up in `gc agent list` as a slingable
+     agent — so a stray folder is an agent.
+     Scaffold an agent with `gc agent add --name <name>`. That command refuses
+     in a city with no root `pack.toml`, and an `agents/<name>/agent.toml` made
+     by hand in such a city is never discovered. If you write `pack.toml` by
+     hand, `name` and `schema` go under a `[pack]` table (`[pack]` with
+     `name = "<city>"` and `schema = 2`); a top-level `name =` fails with
+     `unknown field "name"` and omitting `schema` fails with
+     `[pack] schema is required`, either of which blocks every config-reading
+     command (`gc config show`, `gc agent list`, `gc start`, …). `gc doctor`
+     still runs and reports the error, so a working `gc doctor` does not mean
+     the city is loadable.
+   - *Legacy layout:* `[[agent]]` tables in city.toml. Whether that is merely
+     flagged or fatal depends on the build, so check before promising anything:
+     on release `v1.5.1` it is **fatal** — every `gc` subcommand aborts with
+     `PackV1 config surfaces are no longer supported:` /
+     `unsupported PackV1 [[agent]] tables; move each agent to
+     agents/<name>/agent.toml`, and `gc doctor` shows `✗ expanded-config-load`
+     alongside `✗ v2-agent-format`. The older dev build `2068171b4ad2` was
+     reported to load it with just the layout warning; that build was not
+     re-checked for this revision (`references/gotchas.md` #13).
+
+   Write tier config in the layout the city already uses. Don't migrate a legacy
+   city as a side effect: mention the red line and let the user decide. But
+   note the ordering problem — on `v1.5.1` a legacy city cannot be tiered at
+   all until it is migrated, because `[[agent]]` blocks the whole config from
+   loading; there the migration is a prerequisite, and the honest answer is to
+   say so rather than write config that cannot load. (In plain chat, ask
+   whether there is a `pack.toml` and an `agents/` folder or `[[agent]]`
+   tables.)
+
+### Step 1 — Gather what's missing
+
+Ask for everything in one message:
+
+1. **The role/slot list** — agent names in their config, or the roles they are
+   about to create.
+2. **A tier per role.** If they only described what each role does, propose
+   tiers and confirm before writing config; load
+   `references/tier-heuristics.md` (it also covers imported-pack roles and the
+   orchestrator/worker split) and say which tiers are your inference.
+3. **The provider(s)** — the CLI names under `[providers]`. If one isn't a
+   built-in preset, ask whether it speaks ACP before assuming it can't be wired
+   in (`references/acp-providers.md`).
+4. **The model per tier per provider.** Ask; never infer.
+5. **Whether effort is part of the plan, and the value per tier per provider**,
+   asked separately from model. Check the provider can express it
+   (`references/provider-option-schemas.md`).
+6. **The CLI's flag names, for any provider whose tier travels by
+   `args_append`** (no schema, or custom). Ask, or run `<cli> --help`. Step 2
+   needs the real model flag and effort/thinking flag, not guesses.
+
+Only the tiers the user actually uses need config; don't build `trivial`
+presets for a city with no trivial roles.
+
+### Step 2 — Choose the carrier, then wire it
+
+`option_defaults` is symbolic: gc translates a value into the provider's own
+flags, so a key is legal only if the provider's options schema declares it.
+`args_append` appends raw CLI flags and works for any CLI, but it exists only on
+`[providers.*]` (and `[[patches.providers]]`), never on an agent. That decides
+the carrier:
+
+| Provider kind | Carrier | Where it goes |
+|---|---|---|
+| Built-in whose schema declares the key | `option_defaults` | on the agent (or a `[[patches.agent]]` for pack agents), so one provider serves every tier; or once on a named preset when many agents share a tier |
+| Built-in that doesn't declare it (`omp`, `amp`, …) | `args_append` with the CLI's real flags | one `[providers.<name>-<tier>]` preset per tier in use; agents point at it with `provider` |
+| Custom provider (`base = ""`, e.g. an ACP CLI) | `args_append` (simplest), or declare the provider's own `options_schema` | same: one preset per tier in use |
+
+**Declare before you reference.** A provider an agent names must be in the
+city's provider catalog, and a built-in isn't there until the city declares it.
+Otherwise gc fails with `provider catalog is missing referenced providers` and
+prints the block to add (`[providers.<name>] base = "builtin:<name>"`; check the
+name against the Step 0 catalog first, because a placeholder isn't a built-in).
+Presets name their built-in in `base`, so on the preset route only the presets
+need declaring; the bare built-in needs its own block only when an agent points
+at it directly, as in the first example below.
+
+Schema-bearing provider, tier on the agent (current pack layout; each file is
+one agent):
+
+```toml
+# city.toml: declare the built-in once
+[providers.<provider>]
+base = "builtin:<provider>"   # a provider whose schema declares these keys (Step 0)
+
+# ---- agents/mayor/agent.toml ----
+# --- Intelligence requirement: high (planning, architecture, judgment) ---
+provider = "<provider>"
+option_defaults = { model = "<HIGH_MODEL>", effort = "<HIGH_EFFORT>" }
+
+# ---- agents/implementer/agent.toml ----
+# --- Intelligence requirement: med (scoped implementation work) ---
+provider = "<provider>"
+option_defaults = { model = "<MED_MODEL>", effort = "<MED_EFFORT>" }
+
+# ---- agents/notifier/agent.toml ----
+# --- Intelligence requirement: trivial (fixed-template status relay) ---
+provider = "<provider>"
+option_defaults = { model = "<TRIVIAL_MODEL>", effort = "<TRIVIAL_EFFORT>" }
+```
+
+On a legacy city that still loads (older builds only — `v1.5.1` rejects
+`[[agent]]` outright, Step 0) the same keys go in `[[agent]]` tables in
+city.toml, with `name = "mayor"` and so on.
+
+No schema (built-in without the key, or custom), tier on a provider preset:
+
+```toml
+# city.toml: one preset per tier in use; args_append lives on providers, never on agents.
+[providers.<provider>-high]
+base = "builtin:<provider>"   # a built-in with no option schema (e.g. omp); base = "" for a custom CLI
+args_append = ["<MODEL_FLAG>", "<HIGH_MODEL>", "<EFFORT_FLAG>", "<HIGH_EFFORT>"]
+
+[providers.<provider>-med]
+base = "builtin:<provider>"
+args_append = ["<MODEL_FLAG>", "<MED_MODEL>", "<EFFORT_FLAG>", "<MED_EFFORT>"]
+
+# ---- agents/mayor/agent.toml ----
+# --- Intelligence requirement: high (planning, architecture, judgment) ---
+provider = "<provider>-high"
+
+# ---- agents/implementer/agent.toml ----
+# --- Intelligence requirement: med (scoped implementation work) ---
+provider = "<provider>-med"
+```
+
+`<MODEL_FLAG>` and `<EFFORT_FLAG>` are the CLI's own flags from Step 1 (for
+`omp`: `--model` and `--thinking`). Add `-low` / `-trivial` presets the same way
+when those tiers are in use.
+
+Notes:
+
+- **Annotate.** Gas City has no intelligence field, so put a comment above each
+  tiered agent (`# --- Intelligence requirement: <tier> (<why>) ---`). It is the
+  only record of why the agent got that config.
+- **Precedence.** Schema default, then provider `option_defaults`, then agent
+  `option_defaults`; later wins, and a patch's `option_defaults` merge into the
+  agent's. An agent's `args` **replace** the provider's args (dropping, say, an
+  ACP provider's `acp` argument), so add flags with provider `args_append`, not
+  agent `args`. That replacement also takes the provider's `args_append` with
+  it — gc folds `args_append` into the provider's `Args` at resolve time, so an
+  agent that sets `args` for any reason silently loses a tier carried that way
+  (verified on `v1.5.1`; `references/gotchas.md` #5). `args_append` is not an
+  agent field at all: in `agent.toml` it is dropped with **no** warning (and
+  `gc config show` will not mention it), while on a `[[patches.agent]]` it at
+  least prints `unknown field "patches.agent.args_append"`.
+- **Unset isn't low.** A built-in may default to its *highest* effort (the
+  `claude` built-in ships `effort = max`), so a lower tier that sets only a
+  model still runs hot. Set effort explicitly for every tier you use; defaults
+  are listed in `references/provider-option-schemas.md`.
+- **Presets add agents.** gc injects an implicit agent for every provider in the
+  city's catalog (its `[providers.*]` blocks), at city level and again in each
+  rig, and each one is an active `gc sling` target. Three agents plus three
+  provider blocks showed six in `gc agent list`. So the `args_append` route,
+  which forces a preset per tier, leaves visible extras: say so at read-back,
+  and prefer `option_defaults` on the agent where the provider declares the key.
+  An explicit agent named like a provider replaces its implicit one, but that
+  trades a phantom for a real agent definition, so offer it only if the user
+  wants it (`references/gotchas.md` #12).
+- **No metadata-only presets.** Don't create `x-high` / `x-med` / `x-low` /
+  `x-trivial` providers just to label a tier when per-agent `option_defaults`
+  would carry it. A preset per tier is legitimate where the carrier forces it
+  (`args_append`), or where many agents share a tier and one preset beats
+  repeating the same `option_defaults` on each. A custom CLI that only ever runs
+  one tier needs no suffixed block (`references/acp-providers.md`).
+- **Not carriers.** `[agent_defaults]` sets the default provider and upstream
+  city-wide, but its `model` is parsed and not applied at runtime — `v1.5.1`
+  accepts it with no warning at all, which makes it the easiest one to believe
+  in. A top-level `model =` on an agent isn't a carrier either: on a legacy
+  `[[agent]]` block `gc config show` warns `unknown field "agent.model"` (only
+  reachable on older builds, since `v1.5.1` won't load that layout), and in
+  `agent.toml` neither build warns. `gc doctor` stays green either way. Model
+  and effort go in `option_defaults` (or as flags via provider `args_append`).
+- **Upstream** (`upstream = "<name>"` plus `[upstreams.<name>]`) selects who
+  serves the model: base URL and credentials, not model or effort. Use it as a
+  tier carrier only if the user's tiers differ by serving endpoint.
+- **Transport** (`session = "acp"`) is orthogonal to tiering. It controls how gc
+  talks to the agent, not what runs. Set it once per agent.
+- **Imported-pack agents:** scope decides which patch form works, and whether
+  the agent is in the merged config at all; a target that doesn't resolve
+  breaks every `gc` command. Load `references/pack-agent-tiering.md` before
+  writing any `patches.*` or `rigs.overrides` block.
+- Every tier annotation must be a string the user gave you, or a placeholder.
+  Never invent a model, effort or flag value.
+
+### Step 3 — Read back and verify
+
+1. Read the mapping back as a table and get it confirmed, especially tiers you
+   proposed. Flag any role you couldn't tier confidently instead of guessing.
+   If you declared presets, say that each adds an extra agent (Step 2, "Presets
+   add agents").
+
+   | Role | Tier | Provider / preset | Model | Effort | Carrier | Tier: stated or proposed |
+   |---|---|---|---|---|---|---|
+
+2. `gc doctor`: compare with the Step 0 baseline and read every line, not just
+   `expanded-config-load`. That one proves the config **loads**, not that your
+   keys were **consumed**: gc tolerates unknown sections and keys. A red
+   `v2-agent-format` means legacy `[[agent]]` tables: on an older build that is
+   a layout matter only, but on `v1.5.1` it comes with a red
+   `expanded-config-load` too and nothing loads at all
+   (`references/gotchas.md` #13).
+3. `gc config show` is the check that tells you whether keys were consumed. It
+   renders resolved providers (including `args_append`) and prints
+   `warning: unknown field "<path>"` for sections and keys gc doesn't recognise
+   (seen for a bogus `[profiles.*]` section on `v1.5.1`, and for an agent's
+   `model` on the older build), which `gc doctor` tolerates. Where the build has
+   it, `gc config explain --provider
+   <name>` shows one provider (provider level only; read an agent's own
+   `option_defaults` from its file). Bare `gc config explain` does list agents,
+   but on `v1.5.1` it omits a pack-layout agent's `args` and `option_defaults`
+   even when they are loaded, so `gc config show` stays the reliable view.
+   One limit worth knowing: `gc config show` does **not** check an agent's
+   `option_defaults` keys against the provider's schema. An unsupported key is
+   printed back verbatim, `gc doctor` stays green, and the agent then fails to
+   launch at all (`references/gotchas.md` #1) — so a clean read-back here is not
+   proof the tier is valid.
+4. `gc agent list` and `gc start --dry-run` show which agents exist and would
+   start. Expect extras (one implicit agent per provider, plus per rig), so
+   confirm that your tiered agents are present and on the intended provider
+   rather than expecting an exact count. Two environment gates, both unrelated
+   to tiering: on a city that doesn't import the `core` / `bd` packs, every `gc`
+   command prints `warning: this city does not import required builtin pack(s)`
+   first, and `gc start --dry-run` aborts with a list of missing runtime
+   dependencies (`tmux`, `jq`, `git`, `dolt`, `bd`, `pgrep`, `lsof`) before it
+   lists anything. `gc agent list` works without either; the imports and the
+   runtime belong to `gascity-install`.
+5. For agents on a custom ACP provider, confirm the transport itself came up
+   healthy: `gc session attach <agent>` should attach over ACP, not fall back to
+   tmux (`references/acp-providers.md`, step 5).
+6. Nothing above launches a session, so the only proof that a tier flag reaches
+   the CLI is the launched process itself. Look at its arguments once (for
+   example `ps -eo args | grep <cli>`) before calling a tier done. If a tier
+   seems to have no effect, check that command line first, then read
+   `references/gotchas.md`; version- and path-gated flags are common.
+
+## References
+
+Load on demand:
+
+1. `references/provider-option-schemas.md` — which built-in providers declare
+   `model` / `effort` / `permission_mode`, accepted values, emitted flags,
+   defaults, how three builds differ, and how to read `profiles.go` by hand when
+   the script isn't available. **Load in Step 0, and again in Step 2 whenever a
+   tier touches effort or a built-in provider you haven't verified.**
+2. `references/tier-heuristics.md` — proposing tiers when the user hasn't stated
+   them: the heuristic for all four tiers, the worked `bmad` example, and the
+   orchestrator + worker split. **Load in Step 1 when proposing tiers.**
+3. `references/pack-agent-tiering.md` — tiering imported-pack agents: the
+   rig-vs-city scope trap, the patch forms that work, and import-before-patch.
+   **Load before writing any `patches.*` or `rigs.overrides` block.**
+4. `references/acp-providers.md` — wiring in a CLI that isn't a built-in preset
+   over ACP (worked with `jcode`), and tiering agents that run over ACP.
+   **Load whenever the CLI isn't in the built-in catalog, or the user mentions
+   ACP, `supports_acp`, `session = "acp"` or `acp_args`.**
+5. `references/gotchas.md` — empirical and source-verified traps, each with its
+   error signature and the build it applies to, with a symptom index at the top.
+   **Load before writing `option_defaults` on a provider you haven't verified,
+   when a config fails to load, when `gc agent list` shows agents you didn't
+   write, and when a tier seems to have no effect.**

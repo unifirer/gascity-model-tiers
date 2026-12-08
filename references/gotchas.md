@@ -1,0 +1,420 @@
+# Gotchas — error signatures, and the build each applies to
+
+Reference for `SKILL.md` Step 3. Load before writing `option_defaults` on a
+provider you haven't verified, before declaring presets, when a config fails to
+load, when `gc agent list` shows agents you didn't write, when a tier seems to
+have no effect, and before trusting a green `gc doctor`.
+
+Evidence is labelled:
+
+- **reproduced** — observed by running `gc` on `gc version` = `dev` (build
+  `2068171b4ad2-dirty`, module `github.com/gastownhall/gascity
+  v0.0.0-20260911164125-2068171b4ad2+dirty`, go1.26.6) on 2026-09-16;
+- **reproduced (v1.5.1)** — observed by running the release `gc` 1.5.1 binary
+  (Linux, in Docker) in a December 2026 re-test;
+- **reproduced (v1.5.1, 4f698fe2a7ee)** — the release tag's build, re-checked
+  2026-12-08 against a scratch city in Docker (`gc version` = `1.5.1`, commit
+  stamped `4f698fe2a7eefae49e545c5e38189f1b63fb9b39`); this pass re-confirmed
+  the signatures in #1, #4–#6, #10–#13 and the open-value half of #3, and
+  corrected the per-agent half of #1;
+- **source** — read from the gascity source at `2068171b4ad2` and at `main`
+  `3d1b92f9f555` (2026-12-01); the December re-test also read v1.5.1 and says so
+  where it matters.
+
+Record your own `gc version` and module commit before generalising anything
+here. Builds don't change in lockstep (`references/provider-option-schemas.md`,
+"Differences between builds").
+
+## Symptom index
+
+| You see | Go to |
+|---|---|
+| `provider cache build failed: ... option_defaults key "effort" is not in the options schema` | #1, #2 |
+| `resolving provider launch command: unknown option: <key>` or `... invalid value for <key>: <v>` at session start, with `gc doctor` and `gc config show` both green | #1 |
+| `option_defaults key "model": value "<v>" is not a valid choice` | #3 |
+| `warning: unknown field "..."` in `gc config show`, or a key you set that does nothing | #4 |
+| a tier has no effect | #5, #6, #9, then the launched command |
+| `HTTP 400` from the model, or a provider config file that isn't where a doc says | #7 |
+| `provider catalog is missing referenced providers` | #11 |
+| `gc agent list` shows agents you didn't write | #12 |
+| `✗ v2-agent-format`, `this command requires a city directory with pack.toml`, or `PackV1 config surfaces are no longer supported` (every `gc` command fails) | #13 |
+| `applying patches: ... not found in merged config`, and every `gc` command fails | #10 |
+| `unsupported pre-1.0 rig.path`, `rig patch: name is required`, `use only one of dir or rig`, `overrides[N]: agent "<x>" not found in pack` — each aborts config load (`gc doctor` reports the red line) | `references/pack-agent-tiering.md` §3 |
+
+---
+
+## 1. Provider-level `option_defaults` is rejected for providers with no option schema
+
+*Reproduced on `2068171b4ad2` and again on `v1.5.1`; messages confirmed in source at both commits.*
+
+For a schema-less provider (`2068171b4ad2` and `v1.5.1`: `kiro`, `copilot`,
+`amp`, `zcode`, `auggie`, `omp`; main: the same minus `copilot`, which now
+declares `ask_user`), *any* provider-level `option_defaults` key is rejected:
+
+```
+provider cache build failed: provider "<name>" option_defaults:
+option_defaults key "effort" is not in the options schema
+```
+
+This is **expected, not a bug**. See `references/provider-option-schemas.md` and
+carry the tier with `args_append` instead. (On `copilot` at main only
+`model` / `effort` keys are rejected, since it declares `ask_user`.)
+
+The same message is not specific to schema-less providers: a **schema-bearing**
+provider rejects a key it doesn't declare, identically. Reproduced on `v1.5.1`
+with `[providers.claude] option_defaults = { thinking = "high" }`:
+
+```
+provider cache build failed: provider "claude" option_defaults:
+option_defaults key "thinking" is not in the options schema
+```
+
+So the check is per key, not per provider kind — a key is legal only where that
+provider's schema declares it.
+
+Two follow-ons:
+
+- A per-**agent** `option_defaults` (or one carried by `[[patches.agent]]`) with
+  the same unsupported key does **not** fail config load — but on `v1.5.1` it
+  does not warn either: `gc config show` prints the key back as if it were
+  valid, `gc doctor` stays green, and the failure lands at **launch**, fatally:
+
+  ```
+  gc session new: resolving provider launch command: unknown option: thinking
+  ```
+
+  *Reproduced (v1.5.1, build `4f698fe2a7ee`) with `thinking = "high"` on a
+  pack-layout `agents/odd/agent.toml` and again via `[[patches.agent]]` on an
+  imported pack agent: identical error, no warning anywhere before it, and no
+  session created.* A **value** the schema doesn't accept fails at the same
+  point, in the same shape — reproduced on a custom provider that declares
+  `options_schema`:
+
+  ```
+  gc session new: resolving provider launch command: invalid value for effort: bogus
+  ```
+
+  Consequences for Step 3: a typo'd agent option key is not a silently-lost pin
+  you can shrug at — it makes the agent **unlaunchable**, and nothing before the
+  launch reports it. `gc config show` showing your key back is not evidence it
+  is valid, and `gc doctor` will not catch it. Check the key against the
+  provider's schema, and confirm in the launched command.
+- **Wording caveat.** A `WARNING: agent "<a>": … is not in the "<p>" provider
+  schema; flag omitted` line was *not* reproduced on `v1.5.1` build
+  `4f698fe2a7ee` in either the `agent.toml` or the `[[patches.agent]]` path — the
+  observed behaviour was the fatal error above, not a warning with the flag
+  dropped. Treat the warning text as unverified on that build. The older build's
+  source has no such warning, so there the pin is silently lost. Either way,
+  confirm it in the launched command.
+
+## 2. A derived preset inherits its parent's schema; the omp rejections were gotcha 1
+
+*Source.*
+
+An earlier set of four variants was rejected identically:
+
+```text
+[providers.omp]         base = "builtin:omp"   option_defaults = { effort = "<EFFORT>" }
+[providers.omp-high-b]  base = "builtin:omp"   options_schema_merge = "by_key"
+                                               option_defaults = { effort = "<EFFORT>" }
+[providers.omp-high-c]  base = "builtin:omp"   option_defaults = { effort = "<EFFORT>" }
+[providers.omp-high]    base = "builtin:omp"   option_defaults = { model = "<MODEL>" }
+```
+
+All four wrap `omp`, which declares no schema, so every key fails for the reason
+in #1. That is not evidence that derived presets fail to inherit a schema: a
+preset over a provider that *does* declare one inherits it (the upstream guide's
+`claude-fast` example does exactly this). `options_schema_merge` (`replace` by
+default, or `by_key`) only controls how a layer's own `options_schema` entries
+combine with its parent's, so it could not change the outcome when the parent
+has none.
+
+Practical rule: test `option_defaults` for a provider in a **scratch city**
+first. A full city config can mask schema errors behind other load failures, so
+you can come away believing a key is valid when it is being rejected.
+
+## 3. Open vs closed option values depend on the build
+
+*Source; v1.5.1 re-checked.*
+
+On build `2068171b4ad2`, `model` and `effort` are *closed*: a provider-level
+`option_defaults` value must be a declared choice, or load fails:
+
+```
+option_defaults key "model": value "<v>" is not a valid choice
+```
+
+So a model id the catalog doesn't list can only travel by `args_append` (or a
+custom `options_schema`). On `main` and on v1.5.1 they are *open*: any value is
+passed to the CLI. Either way, a value the CLI itself rejects only fails at launch, so check
+the launched command, not just `gc doctor`.
+
+## 4. `gc doctor` tolerates unknown sections and keys — a green pass is not proof
+
+*Reproduced; reproduced (v1.5.1); source.*
+
+`gc doctor` reported `✓ expanded-config-load` for a config containing a bogus
+top-level section, and for a `[profiles.*]` section carrying both an invalid
+option value and a nonsense option key.
+
+Consequences:
+
+- A clean `gc doctor` proves the config **loads**, not that your keys were
+  **consumed**.
+- `gc config show` is the command that notices. On v1.5.1 it printed
+  `warning: unknown field "profiles.foo" (did you mean "fix"?)` for a config
+  that `gc doctor` passed; the older build also printed
+  `warning: unknown field "agent.model"` for a legacy `[[agent]]` block that
+  v1.5.1 now rejects outright. Read its warnings, and confirm resolved values
+  there.
+- `gc` did **not** validate `option_defaults` inside that profile section, so
+  "it loaded" is not evidence a surface exists.
+
+**There is no `[profiles.*]` config section.** `internal/worker/builtin/profiles.go`
+is the built-in **worker provider catalog** (it also declares `ProfileIdentity`:
+`Profile`, `ProviderFamily`, `TransportClass`, …). No config struct at either
+commit has a `profiles` TOML key, so a `[profiles.*]` section in city.toml does
+nothing: `gc doctor` passes it and `gc config show` warns about it.
+
+**Non-carriers.** A top-level `model =` on an agent is not a carrier. On a
+legacy `[[agent]]` block `gc config show` warns `unknown field "agent.model"`,
+though on `v1.5.1` that layout doesn't load at all, so the warning is only
+reachable on an older build. In `agent.toml` the older build's test saw no
+warning, and `v1.5.1` is the same — verified, a `model =` there loads silently
+and is not applied. `[agent_defaults] model` is parsed but not applied at
+runtime (source comment, both commits); `v1.5.1` accepts it with no warning at
+all, which makes it the easiest of these to believe in. Set the model with
+`option_defaults.model` or a `--model` flag via `args_append`.
+
+Because unknown sections and keys pass `gc doctor`, **never use "the
+config still loaded" as evidence that a config key is real**. Check
+`gc config show` output (warnings included), the source, or the docs.
+
+## 5. `args_append` is provider-level only; an agent's `args` replace the provider's
+
+*Reproduced (provider-level use); source (the rest).*
+
+`args_append` appends arbitrary CLI flags to the provider launch, and is the
+correct carrier for any provider whose own CLI can express the difference.
+Verified working (these are `omp`'s own flags; yours come from the CLI):
+
+```toml
+[providers.omp-high]
+base = "builtin:omp"
+args_append = ["--model", "<HIGH_MODEL>", "--thinking", "<HIGH_EFFORT>"]
+```
+
+`gc config show` renders `args_append` back on the resolved provider, so this is
+easy to verify. Prefer `option_defaults` when the provider declares the key (it
+is the documented surface) and fall back to `args_append` when it does not.
+
+Placement: `args_append` exists on `[providers.*]` and `[[patches.providers]]`,
+not on `[[agent]]`, `agent.toml`, `[[patches.agent]]` or `[[rigs.overrides]]`. An
+agent's `args` **replace** the provider's args entirely, so
+`args = ["--model", "…"]` on an agent also drops anything the provider needed
+(an ACP provider's `acp`, say).
+
+**The replacement also swallows `args_append`.** gc folds a provider's
+`args_append` into its `Args` while resolving the chain, so an agent that sets
+`args` at all — even for something unrelated — replaces the combined list and
+the appended tier flags disappear with no warning. Reproduced (v1.5.1) on a
+`claude` provider with `args_append = ["--appended-arg"]`: an agent with no
+`args` launched as `--appended-arg --dangerously-skip-permissions --effort
+high …`, the same provider's agent with `args = ["--agent-arg"]` launched as
+`--agent-arg --dangerously-skip-permissions --effort low …`. If a tier carried
+by `args_append` has no effect, check whether the agent sets `args` before
+re-checking the flags.
+
+## 6. `acp_args` hides `args` and `args_append` from the ACP launch
+
+*Reproduced (v1.5.1); source.*
+
+When any layer sets `acp_args`, the ACP launch uses it alone (plus
+schema-managed options such as a curated model); `args` and `args_append` reach
+only the non-ACP launch. **The drop is silent on `v1.5.1`** — reproduced with
+`acp_args = ["--acp-mode"]` and `args_append = ["--appended-arg"]`, where the
+launched ACP process received `--acp-mode` and no `--appended-arg`, and
+`gc config show` printed no warning. No dropped-args warning exists in
+`internal/config/provider.go` at `v1.5.1` or at `main` `3d1b92f9f555`
+(`ACPCommandString` simply never reads `ArgsAppend`), so do not wait for one;
+verify with the launched command line instead. Built-ins that set `acp_args`:
+`kimi`, `kiro`, `opencode`, `mimocode`, `cerebras`, `groq`. For tiering these
+over ACP see `references/acp-providers.md` ("Built-in providers that run over
+ACP").
+
+## 7. Provider-side model config: check the path and the mechanism
+
+*Reproduced on one deployment.*
+
+Do not assume a provider's model config lives where a skill or doc says.
+Observed on one WSL host with a Windows-side `omp`:
+
+- the `~/.omp/agent/models.yml` a doc pointed at **did not exist**; `~/.omp` was
+  absent from the WSL filesystem;
+- `omp` reported its own config path as a **Windows** path,
+  `C:\Users\<user>\.omp\agent`, containing **`config.yml`** (plus `models.db`),
+  not `models.yml`;
+- the working mechanism was the CLI, not a hand-edited file:
+  `omp config set enabledModels '<json>'` and `omp config set modelRoles '<json>'`,
+  verified with the matching `omp config get`.
+
+The portable lessons: ask the provider where its config lives, prefer its own
+CLI to hand-editing, and read the value back after writing it.
+
+Two further traps in the same area:
+
+- **Model ids must match the serving proxy exactly, character for character.**
+  One deployment's proxy exposed an id containing a space while the provider
+  config listed a different, plausible-looking id. The listed id returned
+  **HTTP 400**, and because it was also the `default` role, every unpinned call
+  failed. Confirm the id against the proxy's `GET /v1/models` *and* a real
+  one-token completion before writing it into config.
+- No credentials belong in git. If you find keys in a tracked provider config
+  dump, treat it as a security incident rather than a config task.
+
+## 8. Don't infer a provider's schema or patch sections from binary strings
+
+*Reproduced; source.*
+
+`strings <gc-binary> | grep effort` returns hits, because `claude`, `codex`,
+`grok` and `antigravity` declare effort options. A hit tells you nothing about
+the provider you are actually configuring. Read
+`internal/worker/builtin/profiles.go` instead, with the helper script or by hand
+(`references/provider-option-schemas.md`, "Reading `profiles.go` by hand").
+Advice to "probe the binary strings for the real key name" is actively
+misleading for this task.
+
+The same applies to patch sections: a list scraped from `strings` included
+noise (`patches.go` is a source filename; `patches.totalgc` is a Go runtime
+string). The real sections, from the `Patches` struct at both commits, are
+`patches.agent`, `patches.named_session`, `patches.rigs`, `patches.providers` and
+`patches.github_pr_monitor`.
+
+## 9. Version-gated flags exist
+
+*Source.*
+
+A provider can declare an option whose flag is silently ignored on some launch
+paths or versions. The clearest example is `antigravity`: its `effort` option is
+deliberately excluded from `OptionDefaults` because older `agy` builds silently
+ignore `--effort` (and `--model`) on `--prompt-interactive`. So:
+
+- a declared option is not a promise the flag works everywhere;
+- when a tier appears to have no effect, check for a version- or path-gated flag
+  before re-checking your syntax;
+- always record `gc version` alongside any claim.
+
+## 10. Verify a patch target before committing it
+
+*Reproduced.*
+
+A `patches.agent` entry naming an agent that does not resolve in the merged
+config does not merely drop the patch. It **aborts config load for every `gc`
+subcommand**:
+
+```
+applying patches: patches.agent[0]: agent "<name>" not found in merged config
+```
+
+Add patches one at a time and re-run `gc doctor`, rather than adding a block of
+ten and discovering the failure with the whole city down. See
+`references/pack-agent-tiering.md`; a rig-scoped agent targeted without `rig` is
+the usual cause.
+
+## 11. A built-in must be declared before an agent can name it
+
+*Reproduced (v1.5.1).*
+
+An agent whose `provider` is a built-in that the city never declared is
+rejected:
+
+```
+provider catalog is missing referenced providers:
+- agent "<agent>": provider "<name>": add [providers.<name>] base = "builtin:<name>"
+```
+
+The message prints the block to add. Check `<name>` against the built-in
+catalog (`references/provider-option-schemas.md`) before pasting it. A preset
+names its parent in `base`, so agents that point only at presets reference
+providers that are declared already; only an agent naming the bare built-in
+needs the block.
+
+Three details worth knowing, all reproduced (v1.5.1):
+
+- **`workspace.provider` counts as a reference too.** A city whose agents all
+  point at `claude-high` still failed with
+  `- workspace.provider "claude": add [providers.claude] base = "builtin:claude"`
+  because `[workspace] provider` named the bare built-in. Declaring the
+  workspace's provider is not optional just because every agent uses a preset.
+- **The hint adapts to the name.** For a name that isn't a built-in the block
+  it prints changes: `provider "claude-high": add [providers.claude-high] with
+  command = ...`. A preset you forgot to declare reads like that, not like the
+  `base = "builtin:..."` form.
+- **There is a fix command.** The message ends with
+  "Run `gc doctor --fix` to add missing builtin provider aliases." It only
+  handles built-in aliases; it will not invent a preset.
+
+## 12. Every provider in the catalog adds an implicit agent
+
+*Reproduced (v1.5.1); source (`InjectImplicitAgents`).*
+
+gc injects one agent named after each provider in the city's catalog (its
+`[providers.*]` blocks), at city level and again in each rig. With three agents
+and three `[providers.*]` blocks (`codex`, `omp`, `omp-trivial`), `gc agent list`
+showed six: the three written agents plus an active implicit agent for each
+provider. All of them are valid `gc sling` targets.
+
+What it means for tiering:
+
+- The `args_append` route forces one preset per tier, so a four-tier schema-less
+  city gets four implicit agents (at city level and again in every rig), plus
+  one for each bare built-in it declares. `option_defaults` on the agents needs no presets, so it
+  adds only the declared built-in's own.
+- `gc agent list` and `gc start --dry-run` therefore list more agents than you
+  wrote. Check that your tiered agents are present and on the intended provider
+  instead of expecting an exact count.
+- Tell the user at read-back (SKILL.md, Step 3): the extras are visible and
+  slingable.
+- An explicit agent with the same name as a provider suppresses that provider's
+  implicit one. Confirmed on `v1.5.1` with an `agents/claude/agent.toml` (and on
+  the older build with the `[[agent]]` form, which `v1.5.1` rejects): the agent
+  count did not rise, and that agent's own `option_defaults` were the ones
+  resolved. That trades a phantom
+  for a real agent definition you then maintain, so offer it only if the user
+  wants that agent, not to tidy the list.
+
+## 13. `[[agent]]` in city.toml is fatal on v1.5.1; `agents/<name>/agent.toml` needs a `pack.toml`
+
+*Reproduced (v1.5.1); source.*
+
+- **`[[agent]]` no longer loads on `v1.5.1`.** It is not a layout warning that
+  leaves the config usable — it aborts every `gc` subcommand:
+
+  ```
+  gc config show: PackV1 config surfaces are no longer supported:
+    - /path/city.toml:9: unsupported PackV1 [[agent]] tables; move each agent to agents/<name>/agent.toml
+  see https://docs.gascityhall.com/guides/shareable-packs for migration details
+  ```
+
+  `gc doctor` shows `✗ v2-agent-format — unsupported PackV1 [[agent]] tables
+  found in city.toml` **and** `✗ expanded-config-load — expanded config load
+  error: PackV1 config surfaces are no longer supported:`. So on this build the
+  tier config does *not* work: there is nothing to tier until the agents move to
+  `agents/<name>/agent.toml`. An earlier test on the dev build `2068171b4ad2`
+  reported only the `v2-agent-format` warning with `expanded-config-load` green;
+  that build was not re-checked for this revision, so treat it as the older
+  build's behaviour and don't carry the expectation onto the release.
+- `gc agent add --name <name>` is the supported scaffold for the current layout.
+  It refuses in a city without a root `pack.toml`, and points at the migration:
+
+  ```
+  gc agent add: this command requires a city directory with pack.toml; run "gc doctor" or "gc doctor --fix" to migrate this city first
+  ```
+
+  A hand-made `agents/<name>/agent.toml` in such a city is never discovered —
+  verified, `gc agent list` showed only the provider's implicit agent — so its
+  keys never take effect.
+- `gc agent add` writes `agents/<name>/prompt.template.md` and an
+  `agents/<name>/agent.toml` that stays empty unless a setting (e.g.
+  `--suspended`) gives it content. A folder with either file alone is still
+  discovered, so an absent `agent.toml` is normal for hand-written agents.
