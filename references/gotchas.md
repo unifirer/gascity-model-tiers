@@ -16,7 +16,10 @@ Evidence is labelled:
   2026-12-08 against a scratch city in Docker (`gc version` = `1.5.1`, commit
   stamped `4f698fe2a7eefae49e545c5e38189f1b63fb9b39`); this pass re-confirmed
   the signatures in #1, #4–#6, #10–#13 and the open-value half of #3, and
-  corrected the per-agent half of #1;
+  corrected the per-agent half of #1. A further 2026-12-08 pass on the same
+  build (fake CLIs on PATH so sessions actually launch) widened #6: on
+  `v1.5.1` `args_append` never reaches a **custom** provider's launch at all,
+  ACP or tmux, with or without `acp_args`;
 - **source** — read from the gascity source at `2068171b4ad2` and at `main`
   `3d1b92f9f555` (2026-12-01); the December re-test also read v1.5.1 and says so
   where it matters.
@@ -164,9 +167,10 @@ Consequences:
 - `gc config show` is the command that notices. On v1.5.1 it printed
   `warning: unknown field "profiles.foo" (did you mean "fix"?)` for a config
   that `gc doctor` passed; the older build also printed
-  `warning: unknown field "agent.model"` for a legacy `[[agent]]` block that
-  v1.5.1 now rejects outright. Read its warnings, and confirm resolved values
-  there.
+  `warning: unknown field "agent.model"` for a legacy `[[agent]]` block
+  (`v1.5.1` loads that layout only in a city with no root `pack.toml`, #13;
+  with one it rejects the block outright). Read its warnings, and confirm
+  resolved values there.
 - `gc` did **not** validate `option_defaults` inside that profile section, so
   "it loaded" is not evidence a surface exists.
 
@@ -177,9 +181,9 @@ commit has a `profiles` TOML key, so a `[profiles.*]` section in city.toml does
 nothing: `gc doctor` passes it and `gc config show` warns about it.
 
 **Non-carriers.** A top-level `model =` on an agent is not a carrier. On a
-legacy `[[agent]]` block `gc config show` warns `unknown field "agent.model"`,
-though on `v1.5.1` that layout doesn't load at all, so the warning is only
-reachable on an older build. In `agent.toml` the older build's test saw no
+legacy `[[agent]]` block `gc config show` warns `unknown field "agent.model"`
+— reachable where that layout still loads (older builds, and `v1.5.1` cities
+with no root `pack.toml`, #13). In `agent.toml` the older build's test saw no
 warning, and `v1.5.1` is the same — verified, a `model =` there loads silently
 and is not applied. `[agent_defaults] model` is parsed but not applied at
 runtime (source comment, both commits); `v1.5.1` accepts it with no warning at
@@ -194,9 +198,10 @@ config still loaded" as evidence that a config key is real**. Check
 
 *Reproduced (provider-level use); source (the rest).*
 
-`args_append` appends arbitrary CLI flags to the provider launch, and is the
-correct carrier for any provider whose own CLI can express the difference.
-Verified working (these are `omp`'s own flags; yours come from the CLI):
+`args_append` appends arbitrary CLI flags to a **built-in-derived** provider's
+launch, and is the correct carrier there for any provider whose own CLI can
+express the difference. Verified working on `v1.5.1` in a tmux pane launch
+(these are `omp`'s own flags; yours come from the CLI):
 
 ```toml
 [providers.omp-high]
@@ -205,7 +210,8 @@ args_append = ["--model", "<HIGH_MODEL>", "--thinking", "<HIGH_EFFORT>"]
 ```
 
 `gc config show` renders `args_append` back on the resolved provider, so this is
-easy to verify. Prefer `option_defaults` when the provider declares the key (it
+easy to verify **as config** — rendering is not proof of launch reach (#6).
+Prefer `option_defaults` when the provider declares the key (it
 is the documented surface) and fall back to `args_append` when it does not.
 
 Placement: `args_append` exists on `[providers.*]` and `[[patches.providers]]`,
@@ -225,11 +231,26 @@ high …`, the same provider's agent with `args = ["--agent-arg"]` launched as
 by `args_append` has no effect, check whether the agent sets `args` before
 re-checking the flags.
 
-## 6. `acp_args` hides `args` and `args_append` from the ACP launch
+## 6. `args_append` drops: always for custom providers on `v1.5.1`, and from ACP launches when `acp_args` is set
 
-*Reproduced (v1.5.1); source.*
+*Reproduced (v1.5.1, fake CLIs on PATH so sessions launch); source.*
 
-When any layer sets `acp_args`, the ACP launch uses it alone (plus
+**Custom providers (`base = ""`) lose `args_append` entirely on `v1.5.1`.**
+Reproduced 2026-12-08 with a fake `jcode` CLI logging its argv: a custom
+provider with `args_append = ["--model", "<MARKER>"]` launched as bare
+`jcode acp` both over ACP (`session = "acp"`) and in a tmux pane (no marker in
+the pane command), with or without `supports_acp = true`, while `gc config
+show` cheerfully rendered the `args_append` back. Same city, same build: a
+declared `options_schema` choice **did** reach the ACP launch
+(`jcode acp --effort high`), tier flags baked into `acp_args` **did** reach it,
+and a built-in-derived preset's `args_append` (#5) **did** reach its tmux pane.
+So on this build the carrier split is by provider kind, not launch kind:
+built-in-derived presets honour `args_append`; custom providers do not — carry
+a custom CLI's tier in its `args` (tmux), its `acp_args` (ACP), or a declared
+`options_schema` plus `option_defaults`. Verify on your build with the launched
+command; do not trust the `gc config show` rendering.
+
+**And when any layer sets `acp_args`, the ACP launch uses it alone** (plus
 schema-managed options such as a curated model); `args` and `args_append` reach
 only the non-ACP launch. **The drop is silent on `v1.5.1`** — reproduced with
 `acp_args = ["--acp-mode"]` and `args_append = ["--appended-arg"]`, where the
@@ -422,6 +443,8 @@ What it means for tiering:
   verified, `gc agent list` showed only the provider's implicit agent — so its
   keys never take effect.
 - `gc agent add` writes `agents/<name>/prompt.template.md` and an
-  `agents/<name>/agent.toml` that stays empty unless a setting (e.g.
-  `--suspended`) gives it content. A folder with either file alone is still
-  discovered, so an absent `agent.toml` is normal for hand-written agents.
+  `agents/<name>/agent.toml`. The file may stay empty or may be written with
+  content depending on the flags (a `--suspended` add populates it); do not
+  treat an empty or absent `agent.toml` as a scaffold failure. A folder
+  with either file alone is still discovered, so an absent `agent.toml` is
+  normal for hand-written agents.

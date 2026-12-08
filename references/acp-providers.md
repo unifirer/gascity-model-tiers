@@ -36,6 +36,14 @@ protocol. A banner, a TUI, or silence until the timeout means it doesn't, or
 that it needs a different subcommand or flag. Merely "sitting there waiting"
 proves little, because an interactive CLI also waits on stdin.
 
+Two limits on reading the probe result. First, a reply proves the entrypoint
+speaks JSON-RPC; it does not prove gc's client will accept the reply — an
+`initialize` response missing fields gc validates surfaces at session start as
+`acp handshake for "<agent>": connection closed during initialize` (with the
+agent's stderr attached), which looks like a dead CLI but is a shape mismatch.
+Second, go one step further when you can: a full `session/new` round-trip (and
+not just `initialize`) is what `gc session new` actually drives.
+
 **Don't skip this.** If it exits immediately or errors here, the provider
 declaration in step 2 will fail the same way, and the resulting `gc` error won't
 clearly point back to this root cause.
@@ -91,16 +99,25 @@ supports_acp = true
 Notes:
 
 - Don't drop the `"acp"` entry from `args`. With no `acp_args` set, the ACP
-  launch is `command` + `args` (+ `args_append`), the same command a
-  tmux-transport agent on this provider would run.
+  launch is `command` + `args`, the same command a tmux-transport agent on this
+  provider would run. Do **not** count on `args_append` joining it: on
+  `v1.5.1` a custom provider's `args_append` reaches **neither** its ACP launch
+  **nor** its tmux pane (reproduced — `references/gotchas.md` #6); schema flags
+  from a declared `options_schema` and flags baked into `acp_args` do reach the
+  ACP launch, and a built-in-derived preset's `args_append` does reach a tmux
+  pane. Verify with the launched process on your build.
 - If the CLI also has a normal interactive mode you want on tmux, split the two
   launches: interactive in `command` / `args`, ACP in `acp_command` /
   `acp_args` (each falls back to `command` / `args` independently). Caveat: as
   soon as any layer sets `acp_args`, `args` and `args_append` no longer reach
   the ACP launch, so tier flags must then go inside `acp_args`.
-- Tier-specific flags (model, effort, …) belong in the **provider's**
-  `args_append`, appended after `args`. `args_append` is a provider field;
-  agents have none. See "Interaction with tiering".
+- Tier-specific flags (model, effort, …) belong **on the provider**, in a
+  place the launch actually uses: on `v1.5.1` that is `args` for the tmux
+  launch and `acp_args` for the ACP launch (or a declared `options_schema` +
+  `option_defaults` for both — schema flags reached the ACP launch in testing).
+  `args_append` is a provider field agents have none of, and on this build it
+  never reaches a custom provider's launch either way (#6). See "Interaction
+  with tiering".
 
 ## 3. Point an agent at the provider over ACP
 
@@ -134,7 +151,8 @@ default tmux session. If jcode needs a working directory or env vars, set
 `work_dir` / `env` on this agent rather than baking them into the provider's
 `args`, so the provider declaration stays reusable across agents. Model and
 effort flags don't go on the agent: for a provider without a schema, carry them
-with the provider's `args_append`. An agent's own `args` would **replace** the
+on the provider (`args` / `acp_args` per transport, or a declared
+`options_schema`; on `v1.5.1` not `args_append` — #6). An agent's own `args` would **replace** the
 provider's (dropping `acp`, and the provider's `args_append` with it — see
 `references/gotchas.md` #5), and agent-level `option_defaults` needs a declared
 schema.
@@ -163,12 +181,16 @@ gc start
 gc session new jcode-worker --no-attach
 ```
 
-Do **not** verify with `gc session attach`: on `v1.5.1` it refuses an ACP
-session with `agent "<a>" uses ACP transport (no terminal to attach to)` —
-that refusal is the transport working, not a failure. Confirm instead that
-the session was created over ACP (the create event carries
-`transport: "acp"`, and `gc session peek <id>` shows an ACP session, not a
-tmux one), and check the launched process's arguments (below).
+Do **not** verify with `gc session attach` without a session id: on `v1.5.1`
+it refuses an ACP session with `agent "<a>" uses ACP transport (no terminal to
+attach to)` — that refusal is the transport working, not a failure. Confirm
+instead that the session was created over ACP: `gc session new jcode-worker
+--no-attach` prints the session id (`Session gc-1 created from template
+"jcode-worker".`), and that session's create event in `.gc/events.jsonl`
+carries `"transport": "acp"`. Pass the **session id** (`gc-1`), not the
+template name, to `gc session peek` / `gc session attach` — both report
+`session not found: "jcode-worker"` for a template name (verified). Then check
+the launched process's arguments (below).
 
 Use `gc doctor` and the provider-readiness check to confirm gascity sees the
 provider as healthy before sending real work at it with `bd create` /
@@ -180,29 +202,34 @@ process's arguments once.
 ## Interaction with tiering
 
 - A custom provider (`base = ""`) inherits no built-in schema, so by default
-  there is nothing for `option_defaults` to validate against. **The tier carrier
-  is `args_append` with the CLI's real flags.** A custom provider *can* declare
-  its own `options_schema` (shape in `references/provider-option-schemas.md`),
-  after which `option_defaults` works; `args_append` is the simpler default.
-  This overrides the general "check the schema first" rule, which only applies
-  to built-in presets.
+  there is nothing for `option_defaults` to validate against. **On `v1.5.1` the
+  tier carrier is a declared `options_schema` + `option_defaults`, or tier flags
+  baked into the provider's `args` (tmux) / `acp_args` (ACP).** `args_append`
+  renders back in `gc config show` but never reached a custom provider's launch
+  in testing, ACP or tmux (`references/gotchas.md` #6) — do not ship it as the
+  carrier on this build; on other builds prove it with the launched command
+  first. A custom provider *can* declare its own `options_schema` (shape in
+  `references/provider-option-schemas.md`), after which `option_defaults` works
+  and its flags reach the ACP launch. This overrides the general "check the
+  schema first" rule, which only applies to built-in presets.
 - If the same custom CLI needs more than one tier, declare one
-  `[providers.<name>-<tier>]` block per tier, each with its own `args_append`
-  (and its own `args = ["acp"]` plus `supports_acp = true`). Same pattern as
-  tiering a built-in provider: a provider block is the unit that carries
-  `args_append`.
-- **If the CLI only ever needs one tier**, skip the suffixed block: add
-  `args_append` directly to the single `[providers.<name>]` block declared in
-  step 2, alongside its existing `args = ["acp"]`. A separate `-<tier>` block is
-  only warranted once a second tier exists to distinguish it from; creating one
-  for a CLI that only ever runs one tier is exactly the "named tier preset
-  purely as metadata" overuse the main skill's Step 2 notes warn against.
+  `[providers.<name>-<tier>]` block per tier, each carrying its tier flags in
+  `args` / `acp_args` (or via a declared `options_schema`), plus
+  `args = ["acp"]` and `supports_acp = true`. Same pattern as tiering a
+  built-in provider: a provider block is the unit that carries the flags.
+- **If the CLI only ever needs one tier**, skip the suffixed block: bake the
+  tier flags into the single `[providers.<name>]` block declared in step 2
+  (its `args` and/or `acp_args`, alongside the existing `args = ["acp"]`). A
+  separate `-<tier>` block is only warranted once a second tier exists to
+  distinguish it from; creating one for a CLI that only ever runs one tier is
+  exactly the "named tier preset purely as metadata" overuse the main skill's
+  Step 2 notes warn against.
 - Every provider block, per-tier ones included, adds an implicit agent at city
   level and in each rig (`references/gotchas.md` #12). That is one more reason
   not to declare a `-<tier>` block a CLI doesn't need.
 - `session = "acp"` is orthogonal to tiering. It controls transport, not
   intelligence. Set it once per agent based on whether the CLI needs ACP at all,
-  and vary tier via the provider's `args_append` as usual.
+  and vary tier via the provider's schema/`args`/`acp_args` as usual.
 
 ### Built-in providers that run over ACP
 

@@ -53,7 +53,10 @@ Three consequences drive the rest of the skill:
    `FlagArgs`.
 2. A provider that declares **no** `OptionsSchema` cannot take *any*
    `option_defaults` key; config load rejects it. For those, a tier must travel
-   by `args_append` with the provider's own CLI flags.
+   by `args_append` with the provider's own CLI flags — with one build caveat:
+   on `v1.5.1` `args_append` on a **custom** (`base = ""`) provider never reaches
+   its launch (`references/gotchas.md` #6); there, bake the flags into `args` /
+   `acp_args` or declare an `options_schema` (last section).
 3. Layering: schema default, then provider `option_defaults`, then agent
    `option_defaults`. Later wins.
 
@@ -106,7 +109,7 @@ off|minimal`). Ask the user which they want; don't pick the mapping for them.
 | | build `2068171b4ad2` | release v1.5.1 | `main` `3d1b92f9f555` |
 |---|---|---|---|
 | `model` / `effort` values | **closed**: a provider-level `option_defaults` value must be a declared choice, else load fails with `... value "<v>" is not a valid choice` | **open** | **open**: any value is passed to the CLI through the option's flag template (on Windows hosts it must be a plain word) |
-| Invalid per-agent `option_defaults` | no warning in the source; the pin is silently ignored | same `WARNING: … flag omitted` text, printed at template resolution (session start), not at config load | same, and also logged on API session create |
+| Invalid per-agent `option_defaults` | no warning in the source; the pin is silently ignored | **fatal at session start**: `resolving provider launch command: unknown option: <key>` / `invalid value for <key>: <v>` (reproduced; `WARNING: … flag omitted` text **not** reproduced on `v1.5.1` — see gotchas #1 wording caveat) | same warning text claimed, unverified live |
 | `codex` effort values | low medium high xhigh | low medium high xhigh max | low medium high xhigh max |
 | `codex` when unset | default model and `effort = xhigh` | default model `gpt-5.5` and `effort = xhigh` | gc passes no model or effort flag; the CLI's own config decides |
 | `copilot` | no schema | no schema | declares `ask_user` only (still no model or effort) |
@@ -120,10 +123,10 @@ v1.5.1 is `main`-like on value openness and on `cursor`/`codex`, but
 older-build-like on the `codex` default and on `[session.acp]` keys, so treat
 each row as its own fact and check the build you have.
 
-That per-agent warning is not a load-time check: v1.5.1 passed a bogus
+That per-agent failure is not a load-time check: v1.5.1 passed a bogus
 per-agent `option_defaults` key with `gc doctor` and `gc config show` both
-green and silent; the warning only appears when a session resolves the agent's
-template.
+green and silent; the failure only appears when a session resolves the agent's
+template (`references/gotchas.md` #1).
 
 ## Worked example: `codex` on the older build
 
@@ -177,7 +180,10 @@ default = ""
 
 `flag_args` holds the CLI's real flags (SKILL.md, Step 1; `<cli> --help`), never
 the blank. After that, `option_defaults = { effort = "<HIGH_EFFORT>" }` works on that
-provider or on agents using it. `options_schema_merge` (`replace` by default, or
+provider or on agents using it, and the schema flags reach the ACP launch too
+(verified on `v1.5.1`: `jcode acp --effort high`); `args_append` on the same
+custom provider reached neither launch (`references/gotchas.md` #6).
+`options_schema_merge` (`replace` by default, or
 `by_key`) only controls how a child provider's own `options_schema` entries
 combine with its parent's; it cannot conjure a schema the parent lacks.
 

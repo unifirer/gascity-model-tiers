@@ -104,14 +104,15 @@ prevent most past errors:
    skip the step: read the catalog by hand, as described in
    `references/provider-option-schemas.md`, "Reading `profiles.go` by hand".
 3. **Detect the agent layout.** The tier keys are the same in both layouts, but
-   the layouts are not interchangeable, and on `v1.5.1` only the pack layout
-   loads at all:
+   the layouts are not interchangeable. On `v1.5.1` the deciding factor for a
+   legacy city is whether a root `pack.toml` exists (below): with one, only the
+   pack layout loads; without one, `[[agent]]` loads and tiers normally:
    - *Pack layout (current):* `pack.toml` at the city root and an
      `agents/<name>/` folder per agent — usually holding an `agent.toml` with
      flat top-level keys such as `provider` and `option_defaults`. The folder
      name is the agent's name and discovery is **folder-based**: `gc agent add`
-     writes the prompt template plus an `agent.toml` that stays empty until a
-     setting gives it content. On `v1.5.1` discovery is **folder-based** in the
+     writes the prompt template plus an `agent.toml` that may stay empty until
+     a setting gives it content (a `--suspended` add, for one, populates it). On `v1.5.1` discovery is **folder-based** in the
      strong sense: a bare `mkdir agents/foo` with no files at all, a folder
      holding only `prompt.template.md`, and one holding only
      `agent.toml` each already show up in `gc agent list` as a slingable agent
@@ -180,15 +181,16 @@ presets for a city with no trivial roles.
 
 `option_defaults` is symbolic: gc translates a value into the provider's own
 flags, so a key is legal only if the provider's options schema declares it.
-`args_append` appends raw CLI flags and works for any CLI, but it exists only on
-`[providers.*]` (and `[[patches.providers]]`), never on an agent. That decides
-the carrier:
+`args_append` appends raw CLI flags and exists only on
+`[providers.*]` (and `[[patches.providers]]`), never on an agent — and on
+`v1.5.1` it reaches a built-in-derived preset's tmux launch but never a custom
+provider's launch (`references/gotchas.md` #5, #6). That decides the carrier:
 
 | Provider kind | Carrier | Where it goes |
 |---|---|---|
 | Built-in whose schema declares the key | `option_defaults` | on the agent (or a `[[patches.agent]]` for pack agents), so one provider serves every tier; or once on a named preset when many agents share a tier |
 | Built-in that doesn't declare it (`omp`, `amp`, …) | `args_append` with the CLI's real flags | one `[providers.<name>-<tier>]` preset per tier in use; agents point at it with `provider` |
-| Custom provider (`base = ""`, e.g. an ACP CLI) | `args_append` (simplest), or declare the provider's own `options_schema` | same: one preset per tier in use |
+| Custom provider (`base = ""`, e.g. an ACP CLI) | Declare the provider's own `options_schema` and tier with `option_defaults`, or bake tier flags into the provider's `args` (tmux launches) / `acp_args` (ACP launches) — on `v1.5.1` `args_append` never reaches a custom provider's launch, ACP or tmux (reproduced; `references/gotchas.md` #6). On other builds verify with the launched command before trusting `args_append` | same: one preset per tier in use |
 
 **Declare before you reference.** A provider an agent names must be in the
 city's provider catalog, and a built-in isn't there until the city declares it.
@@ -251,7 +253,9 @@ provider = "<provider>-med"
 
 `<MODEL_FLAG>` and `<EFFORT_FLAG>` are the CLI's own flags from Step 1 (for
 `omp`: `--model` and `--thinking`). Add `-low` / `-trivial` presets the same way
-when those tiers are in use.
+when those tiers are in use. This preset route is for built-ins that declare no
+schema; a custom CLI (above) needs its tier flags somewhere `v1.5.1` actually
+launches with (`args` / `acp_args` / a declared `options_schema`).
 
 Notes:
 
@@ -265,7 +269,10 @@ Notes:
   agent `args`. That replacement also takes the provider's `args_append` with
   it — gc folds `args_append` into the provider's `Args` at resolve time, so an
   agent that sets `args` for any reason silently loses a tier carried that way
-  (verified on `v1.5.1`; `references/gotchas.md` #5). `args_append` is not an
+  (verified on `v1.5.1`; `references/gotchas.md` #5). On `v1.5.1` a custom
+  provider (`base = ""`) loses `args_append` even without agent `args`: it never
+  reaches that provider's tmux pane or ACP launch (`references/gotchas.md` #6).
+  `args_append` is not an
   agent field at all: in `agent.toml` it is dropped with **no** warning (and
   `gc config show` will not mention it), while on a `[[patches.agent]]` it at
   least prints `unknown field "patches.agent.args_append"`.
@@ -293,9 +300,10 @@ Notes:
   accepts it with no warning at all, which makes it the easiest one to believe
   in. A top-level `model =` on an agent isn't a carrier either: on a legacy
   `[[agent]]` block `gc config show` warns `unknown field "agent.model"` (only
-  reachable on older builds, since `v1.5.1` won't load that layout), and in
-  `agent.toml` neither build warns. `gc doctor` stays green either way. Model
-  and effort go in `option_defaults` (or as flags via provider `args_append`).
+  reachable where that layout still loads: older builds, and `v1.5.1` cities
+  with no root `pack.toml`), and in `agent.toml` neither build warns. `gc doctor` stays green either way. Model
+  and effort go in `option_defaults` (or, for built-in-derived providers, as
+  flags via provider `args_append`).
 - **Upstream** (`upstream = "<name>"` plus `[upstreams.<name>]`) selects who
   serves the model: base URL and credentials, not model or effort. Use it as a
   tier carrier only if the user's tiers differ by serving endpoint.
@@ -326,18 +334,20 @@ Notes:
    `expanded-config-load` too and nothing loads at all
    (`references/gotchas.md` #13).
 3. `gc config show` is the check that tells you whether keys were consumed. It
-   renders resolved providers (including `args_append`) and prints
-   `warning: unknown field "<path>"` for sections and keys gc doesn't recognise
-   (seen for a bogus `[profiles.*]` section on `v1.5.1`, and for an agent's
-   `model` on the older build), which `gc doctor` tolerates. Where the build has
-   it, `gc config explain --provider
+   renders resolved providers (including a provider's `args_append` text) and
+   prints `warning: unknown field "<path>"` for sections and keys gc doesn't
+   recognise (seen for a bogus `[profiles.*]` section on `v1.5.1`, and for an
+   agent's `model` on the older build), which `gc doctor` tolerates — but
+   rendering `args_append` back is not proof it reaches a launch
+   (`references/gotchas.md` #5, #6), and a key it drops silently (`agent.toml`
+   `args_append`, top-level `model =`) never appears at all. Where the build
+   has it, `gc config explain --provider
    <name>` shows one provider (provider level only; read an agent's own
-   `option_defaults` from its file). Bare `gc config explain` does list agents,
-   but on `v1.5.1` it omits a pack-layout agent's `args` **and**
-   `option_defaults` (built-in and custom-schema providers alike) even when
-   they are loaded, and `--agent <name>` filtering does not restore them; a
-   patch-applied `option_defaults` likewise shows in the merged agent under
-   `gc config show` but not under `explain`. So `gc config show` stays the
+   `option_defaults` from its file). Bare `gc config explain` lists agents but,
+   on `v1.5.1`, omits a pack-layout agent's `option_defaults` (built-in and
+   custom-schema providers alike) even when they are loaded; `--agent <name>`
+   does not restore them, and patch-applied `option_defaults` likewise show
+   under `gc config show` but not under `explain`. So `gc config show` stays the
    reliable view for tier keys.
    One limit worth knowing: `gc config show` does **not** check an agent's
    `option_defaults` keys against the provider's schema. An unsupported key is
@@ -360,10 +370,13 @@ Notes:
    healthy. Do **not** use `gc session attach` for this: on `v1.5.1` it refuses
    an ACP session outright (`agent "<a>" uses ACP transport (no terminal to
    attach to)`), which is the correct behaviour, not a fallback. Instead
-   confirm the session was created over ACP (`gc session new <agent>` reports a
-   session whose create event carries `transport: "acp"`, and
-   `gc session peek <id>` shows an ACP session rather than a tmux one), then
-   check the launched process (item 6). (`references/acp-providers.md`, step 5.)
+   confirm the session was created over ACP — `gc session new <agent>` prints
+   the session id (for example `Session gc-1 created from template "<agent>".`),
+   and that session's create event in `.gc/events.jsonl` carries
+   `"transport": "acp"` — then check the launched process (item 6). Pass the
+   session id, not the template name, to `gc session peek` / `gc session
+   attach`: both report `session not found: "<template>"` for a template name.
+   (`references/acp-providers.md`, step 5.)
 6. Nothing above launches a session, so the only proof that a tier flag reaches
    the CLI is the launched process itself. Look at its arguments once (for
    example `ps -eo args | grep <cli>`) before calling a tier done. If a tier
