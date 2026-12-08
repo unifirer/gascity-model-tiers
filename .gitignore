@@ -10,3 +10,8 @@ hooks/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Local probe/runtime leftovers (bd config cache, jcode cwd helper)
+.cache/
+.config/
+###jcode-cwd.ps1

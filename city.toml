@@ -3,18 +3,21 @@ provider = "jcode"
 
 [providers]
 # --- Intelligence requirement: med (single-model city: every role runs Jcode
-# over ACP on stealth/tinsel-alpha, i.e. Tinsel Alpha in Jcode) ---
-# Custom ACP provider (no builtin preset): base = "" + supports_acp = true.
-# No acp_args is set, so the ACP launch is command + args + args_append and
-# the -m flag in args_append reaches the ACP process. Tier carrier is
-# args_append (custom providers have no options schema for option_defaults).
+# on stealth/tinsel-alpha, i.e. Tinsel Alpha in Jcode) ---
+# Custom provider (no builtin preset) over the tmux transport via the
+# gc-jcode shim, which execs `jcode repl --provider-profile openrouter-free
+# -m stealth/tinsel-alpha` and loads the OpenRouter-free key from env_file.
+# ACP was tried first and rejected on live evidence: gc 1.5.1 drops
+# args_append at the ACP launch, and the jcode ACP adapter ignores -m /
+# --provider-profile for daemon session creation (sessions landed on
+# Claude/claude-opus-5-5 and died with "No tokens/providers left").
+# The repl path is the proven one (existing repl processes run exactly
 [providers.jcode]
 base = ""
-command = "/root/.local/bin/jcode"
-args = ["acp"]
-args_append = ["-m", "stealth/tinsel-alpha"]
-supports_acp = true
-path_check = "/root/.local/bin/jcode"
+command = "/root/.local/bin/gc-jcode"
+args = []
+supports_acp = false
+path_check = "/root/.local/bin/gc-jcode"
 
 [agent_defaults]
 provider = "jcode"
@@ -41,167 +44,139 @@ default_branch = "main"
 rig = "*"
 name = "compound-engineering.ce-adversarial-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-agent-native-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-api-contract-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-architecture-strategist"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-brainstorm"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-code-review-selector"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-code-review-synthesizer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-coherence-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-compound"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-correctness-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-data-migration-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-deployment-verification-agent"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-feasibility-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-julik-frontend-races-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-learnings-researcher"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-maintainability-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-performance-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-plan"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-plan-review-synthesizer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-pr-comment-resolver"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-previous-comments-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-project-standards-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-reliability-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-scope-guardian-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-security-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-swift-ios-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-testing-reviewer"
 provider = "jcode"
-session = "acp"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-work"
 provider = "jcode"
-session = "acp"
 
