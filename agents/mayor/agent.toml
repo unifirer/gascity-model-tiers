@@ -1,0 +1,4 @@
+# --- Intelligence requirement: med (single-model city: all roles run Jcode
+# over ACP on stealth/tinsel-alpha; see [providers.jcode] in city.toml) ---
+provider = "jcode"
+session = "acp"

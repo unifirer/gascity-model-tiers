@@ -1,0 +1,1 @@
+TEST THIS SKILL TO CHECK FOR DEFECTS and fix them. INCLUDING Full orchestration IF THE SKILL INCLUDES IT. DELETE ALL TEST ARTIFACTS AFTER.   then commit and push the changes after all relevant tests pass. ignore and don't mention other modified/untracked files in git status. loop this testing process on the new fixed skill until no new defects are present in the skill.
