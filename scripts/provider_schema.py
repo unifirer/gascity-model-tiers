@@ -405,6 +405,10 @@ def main():
         try:
             with open(path, encoding="utf-8") as fh:
                 src = fh.read()
+        except UnicodeDecodeError as e:
+            sys.exit("could not decode %s as UTF-8 (%s). A profiles.go saved in a "
+                     "legacy Windows encoding (e.g. cp1252) will not read; re-save it "
+                     "as UTF-8, or use --commit instead." % (path, e))
         except OSError as e:
             sys.exit("could not read %s (%s). Pass the path to profiles.go, a gascity "
                      "checkout via --gascity-dir, or use --commit." % (path, e))

@@ -128,21 +128,27 @@ prevent most past errors:
      still runs and reports the error, so a working `gc doctor` does not mean
      the city is loadable.
    - *Legacy layout:* `[[agent]]` tables in city.toml. Whether that is merely
-     flagged or fatal depends on the build, so check before promising anything:
-     on release `v1.5.1` it is **fatal** — every `gc` subcommand aborts with
+     flagged or fatal depends on the build **and on whether a root `pack.toml`
+     exists**, so check before promising anything: on release `v1.5.1` a city
+     **with** a root `pack.toml` aborts every `gc` subcommand with
      `PackV1 config surfaces are no longer supported:` /
      `unsupported PackV1 [[agent]] tables; move each agent to
      agents/<name>/agent.toml`, and `gc doctor` shows `✗ expanded-config-load`
-     alongside `✗ v2-agent-format`. The older dev build `2068171b4ad2` was
+     alongside `✗ v2-agent-format`. The same city **without** a `pack.toml`
+     loads and tiers normally on `v1.5.1` — `expanded-config-load` stays green,
+     `option_defaults` on the `[[agent]]` block is consumed, and only
+     `v2-agent-format` is red (reproduced 2026-12-08; the difference is the
+     `pack.toml`, not the build). The older dev build `2068171b4ad2` was
      reported to load it with just the layout warning; that build was not
      re-checked for this revision (`references/gotchas.md` #13).
 
    Write tier config in the layout the city already uses. Don't migrate a legacy
    city as a side effect: mention the red line and let the user decide. But
-   note the ordering problem — on `v1.5.1` a legacy city cannot be tiered at
-   all until it is migrated, because `[[agent]]` blocks the whole config from
-   loading; there the migration is a prerequisite, and the honest answer is to
-   say so rather than write config that cannot load. (In plain chat, ask
+   note the ordering problem — on `v1.5.1` a legacy city **with** a root
+   `pack.toml` cannot be tiered at all until it is migrated, because `[[agent]]`
+   blocks the whole config from loading; there the migration is a prerequisite,
+   and the honest answer is to say so rather than write config that cannot load.
+   (A legacy city with no `pack.toml` tiers in place, above.) (In plain chat, ask
    whether there is a `pack.toml` and an `agents/` folder or `[[agent]]`
    tables.)
 
@@ -217,8 +223,9 @@ provider = "<provider>"
 option_defaults = { model = "<TRIVIAL_MODEL>", effort = "<TRIVIAL_EFFORT>" }
 ```
 
-On a legacy city that still loads (older builds only — `v1.5.1` rejects
-`[[agent]]` outright, Step 0) the same keys go in `[[agent]]` tables in
+On a legacy city that still loads (older builds, and `v1.5.1` cities with no
+root `pack.toml` — a `pack.toml` makes `v1.5.1` reject `[[agent]]` outright,
+Step 0) the same keys go in `[[agent]]` tables in
 city.toml, with `name = "mayor"` and so on.
 
 No schema (built-in without the key, or custom), tier on a provider preset:
@@ -345,11 +352,18 @@ Notes:
    command prints `warning: this city does not import required builtin pack(s)`
    first, and `gc start --dry-run` aborts with a list of missing runtime
    dependencies (`tmux`, `jq`, `git`, `dolt`, `bd`, `pgrep`, `lsof`) before it
-   lists anything. `gc agent list` works without either; the imports and the
+   lists anything — verified on `v1.5.1`, where the abort names each missing
+   dependency with an install hint (`gc-fatal: gc start failed`). `gc agent
+   list` works without either; the imports and the
    runtime belong to `gascity-install`.
 5. For agents on a custom ACP provider, confirm the transport itself came up
-   healthy: `gc session attach <agent>` should attach over ACP, not fall back to
-   tmux (`references/acp-providers.md`, step 5).
+   healthy. Do **not** use `gc session attach` for this: on `v1.5.1` it refuses
+   an ACP session outright (`agent "<a>" uses ACP transport (no terminal to
+   attach to)`), which is the correct behaviour, not a fallback. Instead
+   confirm the session was created over ACP (`gc session new <agent>` reports a
+   session whose create event carries `transport: "acp"`, and
+   `gc session peek <id>` shows an ACP session rather than a tmux one), then
+   check the launched process (item 6). (`references/acp-providers.md`, step 5.)
 6. Nothing above launches a session, so the only proof that a tier flag reaches
    the CLI is the launched process itself. Look at its arguments once (for
    example `ps -eo args | grep <cli>`) before calling a tier done. If a tier

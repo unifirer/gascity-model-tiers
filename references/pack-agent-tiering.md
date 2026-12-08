@@ -211,4 +211,7 @@ local path loads with no lock at all: the pack's agents appear in
 `gc agent list` immediately, and `gc import install` exits 0 printing
 `Installed 0 remote import(s) into ...` and writes a minimal `packs.lock`
 (`schema = 1` only). So hand-writing a local import is fine; hand-writing a
-remote one is the trap.
+remote one is the trap. The path must be in the form the running `gc` accepts:
+a Windows-absolute source (`C:/...`) written under a WSL `gc` is joined
+relative to the city directory and fails to load — use the path form `gc`
+itself runs with (re-checked 2026-12-08 with the host-mount path).

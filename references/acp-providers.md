@@ -116,8 +116,9 @@ session = "acp"
 
 A legacy city keeps the same keys in an `[[agent]]` table in city.toml — but
 only where that layout still loads. On release `v1.5.1` `[[agent]]` aborts every
-`gc` command (`references/gotchas.md` #13), so there the pack layout above is
-the only option. Don't convert a city to or from the legacy layout as a side
+`gc` command **when a root `pack.toml` exists** (`references/gotchas.md` #13;
+a legacy city with no `pack.toml` still loads there), so in a pack city the
+pack layout above is the only option. Don't convert a city to or from the legacy layout as a side
 effect:
 
 ```toml
@@ -159,8 +160,15 @@ debugging.
 
 ```
 gc start
-gc session attach jcode-worker
+gc session new jcode-worker --no-attach
 ```
+
+Do **not** verify with `gc session attach`: on `v1.5.1` it refuses an ACP
+session with `agent "<a>" uses ACP transport (no terminal to attach to)` —
+that refusal is the transport working, not a failure. Confirm instead that
+the session was created over ACP (the create event carries
+`transport: "acp"`, and `gc session peek <id>` shows an ACP session, not a
+tmux one), and check the launched process's arguments (below).
 
 Use `gc doctor` and the provider-readiness check to confirm gascity sees the
 provider as healthy before sending real work at it with `bd create` /

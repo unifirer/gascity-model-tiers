@@ -377,18 +377,20 @@ What it means for tiering:
   slingable.
 - An explicit agent with the same name as a provider suppresses that provider's
   implicit one. Confirmed on `v1.5.1` with an `agents/claude/agent.toml` (and on
-  the older build with the `[[agent]]` form, which `v1.5.1` rejects): the agent
+  the older build with the `[[agent]]` form, which `v1.5.1` rejects when a
+  root `pack.toml` exists): the agent
   count did not rise, and that agent's own `option_defaults` were the ones
   resolved. That trades a phantom
   for a real agent definition you then maintain, so offer it only if the user
   wants that agent, not to tidy the list.
 
-## 13. `[[agent]]` in city.toml is fatal on v1.5.1; `agents/<name>/agent.toml` needs a `pack.toml`
+## 13. `[[agent]]` in city.toml is fatal on v1.5.1 only when a root `pack.toml` exists; `agents/<name>/agent.toml` needs a `pack.toml`
 
-*Reproduced (v1.5.1); source.*
+*Reproduced (v1.5.1); source. The `pack.toml` gate re-checked 2026-12-08.*
 
-- **`[[agent]]` no longer loads on `v1.5.1`.** It is not a layout warning that
-  leaves the config usable — it aborts every `gc` subcommand:
+- **`[[agent]]` no longer loads on `v1.5.1` — in a city with a root `pack.toml`.**
+  In that city it is not a layout warning that leaves the config usable — it
+  aborts every `gc` subcommand:
 
   ```
   gc config show: PackV1 config surfaces are no longer supported:
@@ -398,9 +400,14 @@ What it means for tiering:
 
   `gc doctor` shows `✗ v2-agent-format — unsupported PackV1 [[agent]] tables
   found in city.toml` **and** `✗ expanded-config-load — expanded config load
-  error: PackV1 config surfaces are no longer supported:`. So on this build the
-  tier config does *not* work: there is nothing to tier until the agents move to
-  `agents/<name>/agent.toml`. An earlier test on the dev build `2068171b4ad2`
+  error: PackV1 config surfaces are no longer supported:`. So on this build,
+  in a pack city, the tier config does *not* work: there is nothing to tier
+  until the agents move to `agents/<name>/agent.toml`. The same `[[agent]]`
+  city **without** a root `pack.toml` loads and tiers normally on `v1.5.1`
+  (reproduced 2026-12-08: `expanded-config-load` green,
+  `option_defaults` on the `[[agent]]` block consumed, only `v2-agent-format`
+  red) — the `pack.toml` is the trigger, so check for one before calling a
+  legacy city untierable. An earlier test on the dev build `2068171b4ad2`
   reported only the `v2-agent-format` warning with `expanded-config-load` green;
   that build was not re-checked for this revision, so treat it as the older
   build's behaviour and don't carry the expectation onto the release.
