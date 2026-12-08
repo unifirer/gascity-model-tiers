@@ -111,9 +111,12 @@ prevent most past errors:
      flat top-level keys such as `provider` and `option_defaults`. The folder
      name is the agent's name and discovery is **folder-based**: `gc agent add`
      writes the prompt template plus an `agent.toml` that stays empty until a
-     setting gives it content; either file alone is discovered, and a bare
-     `mkdir agents/foo` already shows up in `gc agent list` as a slingable
-     agent — so a stray folder is an agent.
+     setting gives it content. On `v1.5.1` discovery is **folder-based** in the
+     strong sense: a bare `mkdir agents/foo` with no files at all, a folder
+     holding only `prompt.template.md`, and one holding only
+     `agent.toml` each already show up in `gc agent list` as a slingable agent
+     — so a stray folder is an agent, and an empty `agents/<name>/` left by a
+     deleted agent still counts.
      Scaffold an agent with `gc agent add --name <name>`. That command refuses
      in a city with no root `pack.toml`, and an `agents/<name>/agent.toml` made
      by hand in such a city is never discovered. If you write `pack.toml` by
@@ -323,8 +326,12 @@ Notes:
    it, `gc config explain --provider
    <name>` shows one provider (provider level only; read an agent's own
    `option_defaults` from its file). Bare `gc config explain` does list agents,
-   but on `v1.5.1` it omits a pack-layout agent's `args` and `option_defaults`
-   even when they are loaded, so `gc config show` stays the reliable view.
+   but on `v1.5.1` it omits a pack-layout agent's `args` **and**
+   `option_defaults` (built-in and custom-schema providers alike) even when
+   they are loaded, and `--agent <name>` filtering does not restore them; a
+   patch-applied `option_defaults` likewise shows in the merged agent under
+   `gc config show` but not under `explain`. So `gc config show` stays the
+   reliable view for tier keys.
    One limit worth knowing: `gc config show` does **not** check an agent's
    `option_defaults` keys against the provider's schema. An unsupported key is
    printed back verbatim, `gc doctor` stays green, and the agent then fails to

@@ -23,6 +23,13 @@ entrypoint with a real protocol message, an `initialize` request:
 (printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}'; sleep 3) | timeout 10 jcode acp
 ```
 
+That one-liner needs a POSIX shell (`sh`/`bash`) with `timeout` on PATH. On
+Windows hosts without them, send the same JSON line over the CLI's stdin from
+your language's subprocess API instead (for example Python:
+`subprocess.Popen(["<cli>", "acp"], stdin=PIPE, stdout=PIPE, text=True)`,
+write the `initialize` JSON plus a newline, flush, and read one line with a
+timeout). The probe is protocol-level, not shell-level.
+
 Expected: one line of JSON back, either a `result` describing the agent's
 capabilities or an `error`. Any JSON-RPC reply proves the entrypoint speaks the
 protocol. A banner, a TUI, or silence until the timeout means it doesn't, or

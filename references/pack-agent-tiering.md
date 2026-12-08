@@ -152,6 +152,14 @@ Other signatures:
   `path`); `gc rig add` writes it.
 - `overrides[N]: agent "<x>" not found in pack` — a `[[rigs.overrides]]` entry
   whose `agent` isn't a local agent name in that rig's packs.
+- `applying patches: patches.providers[0]: provider "<name>" not found in
+  merged config` — a `[[patches.providers]]` entry naming a provider that isn't
+  in the merged config. Same abort-everything shape as the agent case above
+  (reproduced on `v1.5.1`): declare the provider first, then patch it. A
+  provider patch also cannot carry `option_defaults` — writing it there
+  warns `unknown field "patches.providers.option_defaults"` in
+  `gc config show` and is ignored; use `args_append` / `args` / `acp_args` /
+  `env` on the provider patch, or `option_defaults` on the agent instead.
 
 ## 4. If the agents aren't in the merged config at all
 
@@ -196,3 +204,11 @@ Confirm with `gc import status` — it prints the `packs.lock` digest and one li
 per pack. Local paths are the cheapest way to exercise this: a directory with a
 `pack.toml` plus `agents/<name>/agent.toml` imports as a path source with no
 network.
+
+**Local-path exception (reproduced on `v1.5.1`).** The dead end above is for
+*remote* imports. A hand-written `[imports.<binding>]` whose `source` is a plain
+local path loads with no lock at all: the pack's agents appear in
+`gc agent list` immediately, and `gc import install` exits 0 printing
+`Installed 0 remote import(s) into ...` and writes a minimal `packs.lock`
+(`schema = 1` only). So hand-writing a local import is fine; hand-writing a
+remote one is the trap.
