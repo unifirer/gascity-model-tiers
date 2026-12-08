@@ -1,7 +1,7 @@
 ---
 name: gascity-model-tiers
 description: Assign models, reasoning effort and providers to Gas City (gastownhall/gascity, `gc`) agents by role with a high/med/low/trivial intelligence-tier convention in city config, not hardcoded model names. Use whenever the user wants to tier agents; give some agents, roles, slots or rigs a different, cheaper or stronger model or effort; asks which role should get which model (smart vs cheap, costly/slow/dumb agents, easy routine jobs); or mentions providers, upstreams, option_defaults, args_append, provider presets, agent_defaults, patches.agent, patches.rigs or rigs.overrides, including tiering an imported pack's agents. Also use to wire a CLI that isn't a built-in preset via ACP (Agent Client Protocol; supports_acp, session = "acp", [session.acp], "speaks ACP", e.g. jcode) as a custom provider, and when config fails with "not in the options schema", "not found in merged config" or "missing referenced providers". For installing or repairing Gas City itself, use gascity-install instead.
-compatibility: Requires the Gas City CLI (`gc`) and a city directory (city.toml; pack.toml too on the current agents/ layout). Checking a provider's real option schema needs the gascity source for your build (`internal/worker/builtin/profiles.go`); scripts/provider_schema.py (Python 3, stdlib) reads a local copy or fetches one by commit or tag, or read it by hand. Custom ACP providers need the agent CLI on PATH. Schema facts are build-specific, so record `gc version` first.
+compatibility: Requires the Gas City CLI (`gc`) and a city directory (city.toml; pack.toml too on the current agents/ layout). Checking a provider's real option schema needs the gascity source for your build (`internal/worker/builtin/profiles.go`); scripts/provider_schema.py (Python 3, stdlib) reads a local copy or fetches one by commit or tag, or read it by hand. Custom ACP providers need the agent CLI on PATH. Schema facts are build-specific, so record `gc version --long` first.
 ---
 
 # Gas City intelligence tiers by role
@@ -77,16 +77,23 @@ If you can't run commands in this session (plain chat), ask the user to run the
 Schema facts are **build-specific**, and so is the config layout. Three habits
 prevent most past errors:
 
-1. **Record the build, and a doctor baseline.** `gc version`. If it says `dev`,
-   `go version -m "$(command -v gc)"` gives the module commit: the 12 hex digits
-   at the end of the pseudo-version (`…-20260911164125-2068171b4ad2`). A release
-   build such as `1.5.1` is identified by its tag (`v1.5.1`). Then run
+1. **Record the build, and a doctor baseline.** `gc version --long` prints the
+   version, the full commit and the build date in one line
+   (`1.5.1 (commit: 4f698fe2a7ee…, built: …)`), and `gc version --json` emits
+   the same fields as JSON — prefer those; they need neither `go` nor network.
+   The `go version -m "$(command -v gc)"` fallback below is only for a `gc`
+   that prints just `dev` with no commit at all, and it needs a Go toolchain
+   on PATH (many `gc` hosts have none): it gives the module commit, the 12 hex
+   digits at the end of the pseudo-version (`…-20260911164125-2068171b4ad2`). A
+   release build such as `1.5.1` is identified by its tag (`v1.5.1`). Then run
    `gc doctor` once and keep the output. Red lines that exist before you touch
    anything (a legacy-layout warning, say) aren't yours to fix and shouldn't be
    mistaken for damage from your edits.
 2. **Read what that build's built-in providers declare.**
-   `python <skill-dir>/scripts/provider_schema.py --commit <sha-or-tag>`
-   (`python3`, or `py -3` on Windows). `<skill-dir>` is the folder this SKILL.md
+   `python3 <skill-dir>/scripts/provider_schema.py --commit <sha-or-tag>`
+   (`py -3` on Windows; `python` only where it already points at Python 3).
+   If no Python 3 is on PATH, say so and read the catalog by hand
+   (below) rather than failing the step. `<skill-dir>` is the folder this SKILL.md
    was loaded from; use its absolute path. The script needs neither `gc` nor
    your city directory, so a bare `scripts/provider_schema.py` run from the city
    folder fails with "can't open file". It shows, per provider, the options it
@@ -100,8 +107,8 @@ prevent most past errors:
    design.
 
    If the script is missing (a skill folder with no `scripts/` is an install
-   that predates it; update when convenient) or the network is blocked, don't
-   skip the step: read the catalog by hand, as described in
+   that predates it; update when convenient), no Python 3 is on PATH, or the
+   network is blocked, don't skip the step: read the catalog by hand, as described in
    `references/provider-option-schemas.md`, "Reading `profiles.go` by hand".
 3. **Detect the agent layout.** The tier keys are the same in both layouts, but
    the layouts are not interchangeable. On `v1.5.1` the deciding factor for a
@@ -199,7 +206,12 @@ prints the block to add (`[providers.<name>] base = "builtin:<name>"`; check the
 name against the Step 0 catalog first, because a placeholder isn't a built-in).
 Presets name their built-in in `base`, so on the preset route only the presets
 need declaring; the bare built-in needs its own block only when an agent points
-at it directly, as in the first example below.
+at it directly, as in the first example below. When a city already declares
+the provider (most scaffolded cities declare `[providers.codex]` in
+`city.toml`), edit that block in place — appending a second `[providers.<name>]`
+table is a TOML duplicate-key error (`Key 'providers.<name>' has already been
+defined`) that blocks every config-reading command and looks like a tiering
+failure when it is only an edit mistake.
 
 Schema-bearing provider, tier on the agent (current pack layout; each file is
 one agent):
@@ -355,18 +367,26 @@ Notes:
    launch at all (`references/gotchas.md` #1) — so a clean read-back here is not
    proof the tier is valid.
 4. `gc agent list` and `gc start --dry-run` show which agents exist and would
-   start. Expect extras (one implicit agent per provider, plus per rig), so
-   confirm that your tiered agents are present and on the intended provider
-   rather than expecting an exact count. Two environment gates, both unrelated
-   to tiering: on a city that doesn't import the `core` / `bd` packs, every `gc`
-   command prints `warning: this city does not import required builtin pack(s)`
-   first, and `gc start --dry-run` aborts with a list of missing runtime
-   dependencies (`tmux`, `jq`, `dolt` on the host this was checked on;
-   `git`, `bd`, `pgrep`, `lsof` are probed on other hosts) before it lists
-   anything — verified on `v1.5.1`, where the abort names each missing
-   dependency with an install hint (`gc-fatal: gc start failed`). `gc agent
-   list` works without either; the imports and the
-   runtime belong to `gascity-install`.
+   start — subject to two limits. First, `--dry-run` only previews agents
+   whose provider binary is on PATH: an agent whose provider is missing is
+   skipped with a `(skipping)` line and does not appear in the "would start"
+   list at all (verified on `v1.5.1` with `codex` absent: the dry run printed
+   `0 agent(s) would start` even though `gc agent list` showed the agent
+   active). So a missing tiered agent in a dry run usually means its CLI is
+   not installed, not that your tier config dropped it. Second, the hard
+   dependency probe (`tmux`, `jq`, `git`, `dolt`, `bd`, `flock`,
+   `timeout/gtimeout/python3`, `pgrep`, `lsof` — the exact probe list is
+   build- and host-specific) runs before the preview on `v1.5.1` too: with
+   an empty PATH the dry run aborts with `gc start: missing required
+   dependencies:` naming each one with an install hint, then
+   `gc-fatal: gc start failed`, before listing anything. The two gates are
+   unrelated and either can mask the other, so check `gc agent list` (which
+   works without either) first. Expect extras (one implicit agent per
+   provider, plus per rig), so confirm that your tiered agents are present
+   and on the intended provider rather than expecting an exact count. A city
+   that doesn't import the `core` / `bd` packs also prints
+   `warning: this city does not import required builtin pack(s)` first; the
+   imports and the runtime belong to `gascity-install`.
 5. For agents on a custom ACP provider, confirm the transport itself came up
    healthy. Do **not** use `gc session attach` to verify an ACP session: on
    `v1.5.1` attaching to one is refused (`agent "<a>" uses ACP transport (no
@@ -376,10 +396,11 @@ Notes:
    together with the tier's provider name, and the session bead records the
    launched `command` — so the tier flags are visible there as well as in the
    process itself (item 6) — and `gc session new <agent> --no-attach`
-   reports the new session without error. Pass the **session id**, not the
-   template name, to `gc session peek` / `gc session attach`: a template name
-   does not resolve to a session (`session not found: "<template>"` where the
-   lookup reaches that check).
+   reports the new session without error. The refusal only happens once the
+   lookup resolves to a real session: pass the **session id** (from `gc session
+   list`), not the template name, to `gc session peek` / `gc session attach` —
+   a template name fails earlier with `session not found: "<template>"` and
+   never reaches the ACP check.
    (`references/acp-providers.md`, step 5.)
 6. Nothing above launches a session, so the only proof that a tier flag reaches
    the CLI is the launched process itself. Look at its arguments once (for

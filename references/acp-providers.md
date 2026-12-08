@@ -190,9 +190,10 @@ tier's provider name (for example a `worker.operation` create with
 `"provider": "jcode-med"`), the session bead records the launched `command`
 (so the tier flags are visible there as well as in the process itself), and
 `gc session new jcode-worker --no-attach` reports the new session without
-error. Pass the **session id**, not the template name, to `gc session peek`
-/ `gc session attach`: a template name does not resolve to a session
-(`session not found: "<template>"` where the lookup reaches that check).
+error. The refusal only happens once the lookup resolves to a real session:
+pass the **session id** (from `gc session list`), not the template name, to
+`gc session peek` / `gc session attach` — a template name fails earlier with
+`session not found: "<template>"` and never reaches the ACP check.
 Then check the launched process's arguments (below).
 
 Use `gc doctor` and the provider-readiness check to confirm gascity sees the

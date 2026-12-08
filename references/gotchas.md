@@ -24,9 +24,12 @@ Evidence is labelled:
   `3d1b92f9f555` (2026-12-01); the December re-test also read v1.5.1 and says so
   where it matters.
 
-Record your own `gc version` and module commit before generalising anything
-here. Builds don't change in lockstep (`references/provider-option-schemas.md`,
-"Differences between builds").
+Record your own `gc version --long` (version, full commit and build date in
+one line; `gc version --json` emits the same fields as JSON) before
+generalising anything here — prefer those over `go version -m`, which needs
+a Go toolchain many `gc` hosts do not have and is only a fallback for a
+binary that prints a bare `dev`. Builds don't change in lockstep
+(`references/provider-option-schemas.md`, "Differences between builds").
 
 ## Symptom index
 
@@ -188,7 +191,9 @@ warning, and `v1.5.1` is the same — verified, a `model =` there loads silently
 and is not applied. `[agent_defaults] model` is parsed but not applied at
 runtime (source comment, both commits); `v1.5.1` accepts it with no warning at
 all, which makes it the easiest of these to believe in. Set the model with
-`option_defaults.model` or a `--model` flag via `args_append`.
+`option_defaults.model` or a `--model` flag via `args_append` (on a
+built-in-derived preset only — a custom provider needs `options_schema` or
+flags baked into `args`/`acp_args`, #6).
 
 Because unknown sections and keys pass `gc doctor`, **never use "the
 config still loaded" as evidence that a config key is real**. Check
@@ -226,8 +231,10 @@ agent's `args` **replace** the provider's args entirely, so
 the appended tier flags disappear with no warning. Reproduced (v1.5.1) on a
 `claude` provider with `args_append = ["--appended-arg"]`: an agent with no
 `args` launched as `--appended-arg --dangerously-skip-permissions --effort
-high …`, the same provider's agent with `args = ["--agent-arg"]` launched as
-`--agent-arg --dangerously-skip-permissions --effort low …`. If a tier carried
+max …`, the same provider's agent with `args = ["--agent-arg"]` launched as
+`--agent-arg --dangerously-skip-permissions --effort max …`. (The `max` is the
+claude built-in's own default effort in both launches; the appended arg is
+the only difference.) If a tier carried
 by `args_append` has no effect, check whether the agent sets `args` before
 re-checking the flags.
 
@@ -323,7 +330,7 @@ ignore `--effort` (and `--model`) on `--prompt-interactive`. So:
 - a declared option is not a promise the flag works everywhere;
 - when a tier appears to have no effect, check for a version- or path-gated flag
   before re-checking your syntax;
-- always record `gc version` alongside any claim.
+- always record `gc version --long` alongside any claim.
 
 ## 10. Verify a patch target before committing it
 
@@ -373,7 +380,13 @@ Three details worth knowing, all reproduced (v1.5.1):
   `base = "builtin:..."` form.
 - **There is a fix command.** The message ends with
   "Run `gc doctor --fix` to add missing builtin provider aliases." It only
-  handles built-in aliases; it will not invent a preset.
+  handles built-in aliases; it will not invent a preset. Check first whether
+  the rc is one `gc doctor --fix` can fix: a missing import can make
+  `expanded-config-load` red before the provider check runs, and the fix line
+  may be the only evidence. Run the named check (`gc doctor --check
+  expanded-config-load`) and `gc config show` to see the underlying error
+  first; fixing the alias alone does not clear a load failure that sits in
+  front of it.
 
 ## 12. Every provider in the catalog adds an implicit agent
 

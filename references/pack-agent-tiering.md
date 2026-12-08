@@ -56,8 +56,11 @@ measured exception so you don't misdiagnose: on `v1.5.1` a city-scoped pack agen
 also accepted its bare local name — `[[patches.agent]] name = "dog"` resolved and
 applied `option_defaults` exactly like `name = "mini.dog"` did (reproduced, both
 forms). A local name is therefore not automatically the cause of a "not found in
-merged config" error, and two packs that both ship a `dog` would make it
-ambiguous. Reach for the qualified name first and read the error rather than
+merged config" error. It is, however, ambiguous whenever more than one pack (or
+the `bd` pack's own `dog`) ships an agent with that local name: the bare form
+matches the first agent with that name in merged order, which may not be the
+pack you meant — the patch then applies to the wrong agent with no error.
+Reach for the qualified name first and read the error rather than
 assuming the name form is at fault.
 
 | Target | Form | Name to use |

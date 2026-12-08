@@ -16,7 +16,8 @@ Checked against the gascity source at two points, plus a partial re-test:
 The builds differ in ways that matter, and the differences do not travel
 together (v1.5.1 has `main`'s open values but the older build's codex default),
 so check **your** build:
-`python <skill-dir>/scripts/provider_schema.py --commit <sha-or-tag>`, where
+`python3 <skill-dir>/scripts/provider_schema.py --commit <sha-or-tag>` (`py -3`
+on Windows; `python` only where it already points at Python 3), where
 `<skill-dir>` is the folder that holds `SKILL.md` (use the absolute path), or
 read the source by hand (last section).
 
@@ -203,12 +204,16 @@ version-gated or path-gated flag before suspecting your config syntax.
 
 ## How to read the schema yourself
 
-1. Record the build: `gc version`, or `go version -m "$(command -v gc)"` for the
-   module version and commit (a release build is identified by its tag, such as
-   `v1.5.1`). Schema facts are **build-specific**.
-2. Run `python <skill-dir>/scripts/provider_schema.py --commit <sha-or-tag>` (a
-   short sha is fine, and so is `main`), or point it at a local `profiles.go` or
-   a gascity checkout. `<skill-dir>` is the folder that holds `SKILL.md`; use its
+1. Record the build: `gc version --long` (version, full commit and build date
+   in one line; `gc version --json` emits the same fields as JSON) — prefer
+   those over `go version -m "$(command -v gc)"`, which needs a Go toolchain
+   many `gc` hosts do not have and is only a fallback for a `gc` that prints a
+   bare `dev` with no commit at all. Schema facts are **build-specific**.
+2. Run `python3 <skill-dir>/scripts/provider_schema.py --commit <sha-or-tag>`
+   (`py -3` on Windows; `python` only where it already points at Python 3 —
+   if no Python 3 is on PATH, read the catalog by hand, below). (A short sha
+   is fine, and so is `main`, or point it at a local `profiles.go` or
+   a gascity checkout.) `<skill-dir>` is the folder that holds `SKILL.md`; use its
    absolute path, since the script needs neither `gc` nor your city directory.
    If it prints a `?`, lists the provider under "OptionsSchema not readable", or
    shows something else surprising, read the provider's entry in
