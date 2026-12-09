@@ -1,26 +1,39 @@
 [workspace]
-provider = "jcode"
+provider = "gc-med"
 
 [providers]
-# --- Intelligence requirement: med (single-model city: every role runs Jcode
-# on stealth/tinsel-alpha, i.e. Tinsel Alpha in Jcode) ---
-# Custom provider (no builtin preset) over the tmux transport via the
-# gc-jcode shim, which execs `jcode repl --provider-profile openrouter-free
-# -m stealth/tinsel-alpha` and loads the OpenRouter-free key from env_file.
-# ACP was tried first and rejected on live evidence: gc 1.5.1 drops
-# args_append at the ACP launch, and the jcode ACP adapter ignores -m /
-# --provider-profile for daemon session creation (sessions landed on
-# Claude/claude-opus-5-5 and died with "No tokens/providers left").
-# The repl path is the proven one (existing repl processes run exactly
-[providers.jcode]
+# --- Intelligence tiers (Gas City has no intelligence field; these presets
+# are the record. Carrier: provider args -> gc-jcode shim -> jcode repl --provider-profile.) ---
+# Same provider, same model on every tier: OpenRouter meta/muse-ember-1.1:free
+# via Jcode profiles tinsel-gc-<tier> in ~/.jcode/config.toml, where the model
+# entry carries reasoning_effort (high = max, med = max, low = medium).
+# high/med differ only by label at max effort; low/trivial both run gc-low.
+# Rejected path (proven 2026-12-08, gc 1.5.1): ACP sessions landed on
+# Claude/claude-opus-5-5 and died with "No tokens/providers left"; the repl
+# shim is the live path and normalizes whatever gc passes it.
+[providers.gc-high]
 base = ""
 command = "/root/.local/bin/gc-jcode"
-args = []
+args = ["--provider-profile", "tinsel-gc-high", "-m", "meta/muse-ember-1.1:free"]
+supports_acp = false
+path_check = "/root/.local/bin/gc-jcode"
+
+[providers.gc-med]
+base = ""
+command = "/root/.local/bin/gc-jcode"
+args = ["--provider-profile", "tinsel-gc-med", "-m", "meta/muse-ember-1.1:free"]
+supports_acp = false
+path_check = "/root/.local/bin/gc-jcode"
+
+[providers.gc-low]
+base = ""
+command = "/root/.local/bin/gc-jcode"
+args = ["--provider-profile", "tinsel-gc-low", "-m", "meta/muse-ember-1.1:free"]
 supports_acp = false
 path_check = "/root/.local/bin/gc-jcode"
 
 [agent_defaults]
-provider = "jcode"
+provider = "gc-med"
 
 # [mail]
 # retention_ttl controls how long read messages are retained before purge.
@@ -36,147 +49,177 @@ name = "tiers"
 prefix = "tiers"
 default_branch = "main"
 
-# --- Compound-engineering pack agents: all roles on Jcode / Tinsel Alpha ---
-# Single-model city: every CE agent is patched onto the jcode ACP provider
-# (stealth/tinsel-alpha via [providers.jcode] args_append). Rig-scoped
-# agents, matched in every rig with rig = "*".
+# --- Compound-engineering pack agents: tiered on OpenRouter Muse Ember via Jcode ---
+# meta/muse-ember-1.1:free on every tier (profiles tinsel-gc-<tier>):
+# high/med = max effort, low = medium effort. Tiers proposed per
+# references/tier-heuristics.md (open-ended/synthesis/sole-producer = high;
+# scoped category review = med; selection/verification/resolution = low).
+# Rig-scoped agents, matched in every rig with rig = "*".
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-adversarial-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-agent-native-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: low (bounded selection/verification/resolution; Muse Ember @ medium effort via gc-low) ---
+provider = "gc-low"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-api-contract-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: low (bounded selection/verification/resolution; Muse Ember @ medium effort via gc-low) ---
+provider = "gc-low"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-architecture-strategist"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-brainstorm"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-code-review-selector"
-provider = "jcode"
+# --- Intelligence requirement: low (bounded selection/verification/resolution; Muse Ember @ medium effort via gc-low) ---
+provider = "gc-low"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-code-review-synthesizer"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-coherence-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-compound"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-correctness-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-data-migration-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-deployment-verification-agent"
-provider = "jcode"
+# --- Intelligence requirement: low (bounded selection/verification/resolution; Muse Ember @ medium effort via gc-low) ---
+provider = "gc-low"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-feasibility-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-julik-frontend-races-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-learnings-researcher"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-maintainability-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-performance-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-plan"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-plan-review-synthesizer"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-pr-comment-resolver"
-provider = "jcode"
+# --- Intelligence requirement: low (bounded selection/verification/resolution; Muse Ember @ medium effort via gc-low) ---
+provider = "gc-low"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-previous-comments-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-project-standards-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-reliability-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-scope-guardian-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-security-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-swift-ios-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-testing-reviewer"
-provider = "jcode"
+# --- Intelligence requirement: med (scoped checklist-style review/impl; Muse Ember @ max effort via gc-med) ---
+provider = "gc-med"
 
 [[patches.agent]]
 rig = "*"
 name = "compound-engineering.ce-work"
-provider = "jcode"
+# --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
+provider = "gc-high"
 

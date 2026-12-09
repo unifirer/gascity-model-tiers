@@ -340,7 +340,9 @@ Notes:
 
 2. `gc doctor`: compare with the Step 0 baseline and read every line, not just
    `expanded-config-load`. That one proves the config **loads**, not that your
-   keys were **consumed**: gc tolerates unknown sections and keys. A red
+   keys were **consumed**: gc tolerates unknown sections and keys. (`gc doctor
+   --check` names use hyphens — `expanded-config-load`; the underscore form is
+   rejected with a did-you-mean, gotchas #11.) A red
    `v2-agent-format` means legacy `[[agent]]` tables: on an older build that is
    a layout matter only, but on `v1.5.1` it comes with a red
    `expanded-config-load` too and nothing loads at all
@@ -358,9 +360,12 @@ Notes:
    `option_defaults` from its file). Bare `gc config explain` lists agents but,
    on `v1.5.1`, omits a pack-layout agent's `option_defaults` (built-in and
    custom-schema providers alike) even when they are loaded; `--agent <name>`
-   does not restore them, and patch-applied `option_defaults` likewise show
-   under `gc config show` but not under `explain`. So `gc config show` stays the
-   reliable view for tier keys.
+   does not restore them — its agent view stops at `name`/`provider` and omits
+   the agent's `args` too — and patch-applied `option_defaults` likewise show
+   under `gc config show` but not under `explain`. The provider view renders
+   `args` as a bare count (`args = [1]`), so it proves presence, not content.
+   So `gc config show` stays the
+   reliable view for tier keys.(re-verified 2026-12-09)
    One limit worth knowing: `gc config show` does **not** check an agent's
    `option_defaults` keys against the provider's schema. An unsupported key is
    printed back verbatim, `gc doctor` stays green, and the agent then fails to

@@ -1,3 +1,3 @@
-# --- Intelligence requirement: med (single-model city: all roles run Jcode
-# on stealth/tinsel-alpha via the gc-jcode repl shim; see city.toml) ---
-provider = "jcode"
+# --- Intelligence requirement: high (mayor: top-level orchestration and
+# judgment calls; Muse Ember @ max effort via gc-high; see city.toml) ---
+provider = "gc-high"

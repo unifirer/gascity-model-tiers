@@ -14,7 +14,7 @@ Evidence is labelled:
   (Linux, in Docker) in a December 2026 re-test;
 - **reproduced (v1.5.1, 4f698fe2a7ee)** — the release tag's build, re-checked
   2026-12-08 against a scratch city in Docker (`gc version` = `1.5.1`, commit
-  stamped `4f698fe2a7eefae49e545c5e38189f1b63fb9b39`); this pass re-confirmed
+  stamped `4f698fe2a7ee`); this pass re-confirmed
   the signatures in #1, #4–#6, #10–#13 and the open-value half of #3, and
   corrected the per-agent half of #1. A further 2026-12-08 pass on the same
   build (fake CLIs on PATH so sessions actually launch) widened #6: on
@@ -23,6 +23,12 @@ Evidence is labelled:
 - **source** — read from the gascity source at `2068171b4ad2` and at `main`
   `3d1b92f9f555` (2026-12-01); the December re-test also read v1.5.1 and says so
   where it matters.
+- **reproduced (v1.5.1, round-1 re-test 2026-12-09)** — the same binary
+  (`4f698fe2a7ee`) in scratch cities under WSL: exact `gc config show` error
+  prefixes, the `gc config explain` omissions (#4), and `gc doctor --check`
+  name matching (#11). Launch-level probes (`gc session new`) could not
+  complete in a fresh scratch city on this host (beads store bootstrap), so
+  the #5/#6 launch claims still rest on the 2026-12-08 fake-CLI evidence.
 
 Record your own `gc version --long` (version, full commit and build date in
 one line; `gc version --json` emits the same fields as JSON) before
@@ -58,9 +64,11 @@ For a schema-less provider (`2068171b4ad2` and `v1.5.1`: `kiro`, `copilot`,
 declares `ask_user`), *any* provider-level `option_defaults` key is rejected:
 
 ```
-provider cache build failed: provider "<name>" option_defaults:
-option_defaults key "effort" is not in the options schema
+gc config show: /path/city.toml: provider cache build failed: provider "<name>" option_defaults: option_defaults key "effort" is not in the options schema
 ```
+
+(Exact prefix re-verified 2026-12-09; the `gc doctor` line for the same
+failure reads `provider cache build failed: provider "omp" option_defaults: ...`.)
 
 This is **expected, not a bug**. See `references/provider-option-schemas.md` and
 carry the tier with `args_append` instead. (On `copilot` at main only
@@ -188,7 +196,12 @@ legacy `[[agent]]` block `gc config show` warns `unknown field "agent.model"`
 — reachable where that layout still loads (older builds, and `v1.5.1` cities
 with no root `pack.toml`, #13). In `agent.toml` the older build's test saw no
 warning, and `v1.5.1` is the same — verified, a `model =` there loads silently
-and is not applied. `[agent_defaults] model` is parsed but not applied at
+and is not applied. The same silence applies to `args_append` in
+`agent.toml` (dropped, no warning, absent from `gc config show`), while on
+`[[patches.agent]]` it at least prints `unknown field "patches.agent.args_append"`
+(re-verified 2026-12-09). `gc config explain --agent <name>` is no help
+here: its agent view stops at `name`/`provider` and omits the agent's `args`
+and `option_defaults` too (see `SKILL.md` Step 3). `[agent_defaults] model` is parsed but not applied at
 runtime (source comment, both commits); `v1.5.1` accepts it with no warning at
 all, which makes it the easiest of these to believe in. Set the model with
 `option_defaults.model` or a `--model` flag via `args_append` (on a
@@ -361,6 +374,9 @@ provider catalog is missing referenced providers:
 - agent "<agent>": provider "<name>": add [providers.<name>] base = "builtin:<name>"
 ```
 
+(Exact `gc config show` prefix re-verified 2026-12-09:
+`gc config show: provider catalog is missing referenced providers:`.)
+
 The message prints the block to add. Check `<name>` against the built-in
 catalog (`references/provider-option-schemas.md`) before pasting it. A preset
 names its parent in `base`, so agents that point only at presets reference
@@ -386,7 +402,10 @@ Three details worth knowing, all reproduced (v1.5.1):
   may be the only evidence. Run the named check (`gc doctor --check
   expanded-config-load`) and `gc config show` to see the underlying error
   first; fixing the alias alone does not clear a load failure that sits in
-  front of it.
+  front of it. (`gc doctor --check` names use hyphens: the underscore form
+  `expanded_config_load` is rejected with `--check: no registered check
+  matches "expanded_config_load" (did you mean "expanded-config-load"?)` —
+  re-verified 2026-12-09.)
 
 ## 12. Every provider in the catalog adds an implicit agent
 
