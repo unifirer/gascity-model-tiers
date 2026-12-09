@@ -166,6 +166,17 @@ prevent most past errors:
    read-only tier checks fail or time out. Run every command for a city from
    the same side you administer it from, and treat a suddenly failing store as
    an install/ops problem (`gascity-install`), not a tiering error.
+5. **Check inherited city environment before trusting `cd`.** Agent panes
+   inherit `GC_CITY` (and related `GC_*` scope variables) pointing at their
+   home city, and `gc` resolves the city from `GC_CITY` ahead of the working
+   directory, so `cd` into a scratch or target city does **not** retarget
+   `gc` (reproduced 2026-12-09: scratch probes silently hit the real city,
+   scaffolded stub agents there, and a blanket session kill took down the
+   mayor). Print `GC_CITY` first; unset it or pass `--city` explicitly for
+   any city other than the inherited one, and confirm the city path `gc`
+   reports (`gc agent list`, `gc config show`) before any mutating command.
+   Kill only session ids your test created, never every id `gc session list`
+   shows.
 
 ### Step 1 — Gather what's missing
 
