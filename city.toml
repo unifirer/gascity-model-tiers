@@ -5,7 +5,7 @@ provider = "gc-med"
 # --- Intelligence tiers (Gas City has no intelligence field; these presets
 # are the record. Carrier: provider args -> gc-jcode shim -> jcode repl --provider-profile.) ---
 # Same provider, same model on every tier: OpenRouter meta/muse-ember-1.1:free
-# via Jcode profiles tinsel-gc-<tier> in ~/.jcode/config.toml, where the model
+# via Jcode profiles ember-gc-<tier> in ~/.jcode/config.toml, where the model
 # entry carries reasoning_effort (high = max, med = max, low = medium).
 # high/med differ only by label at max effort; low/trivial both run gc-low.
 # Rejected path (proven 2026-12-08, gc 1.5.1): ACP sessions landed on
@@ -14,21 +14,21 @@ provider = "gc-med"
 [providers.gc-high]
 base = ""
 command = "/root/.local/bin/gc-jcode"
-args = ["--provider-profile", "tinsel-gc-high", "-m", "meta/muse-ember-1.1:free"]
+args = ["--provider-profile", "ember-gc-high", "-m", "meta/muse-ember-1.1:free"]
 supports_acp = false
 path_check = "/root/.local/bin/gc-jcode"
 
 [providers.gc-med]
 base = ""
 command = "/root/.local/bin/gc-jcode"
-args = ["--provider-profile", "tinsel-gc-med", "-m", "meta/muse-ember-1.1:free"]
+args = ["--provider-profile", "ember-gc-med", "-m", "meta/muse-ember-1.1:free"]
 supports_acp = false
 path_check = "/root/.local/bin/gc-jcode"
 
 [providers.gc-low]
 base = ""
 command = "/root/.local/bin/gc-jcode"
-args = ["--provider-profile", "tinsel-gc-low", "-m", "meta/muse-ember-1.1:free"]
+args = ["--provider-profile", "ember-gc-low", "-m", "meta/muse-ember-1.1:free"]
 supports_acp = false
 path_check = "/root/.local/bin/gc-jcode"
 
@@ -50,7 +50,7 @@ prefix = "tiers"
 default_branch = "main"
 
 # --- Compound-engineering pack agents: tiered on OpenRouter Muse Ember via Jcode ---
-# meta/muse-ember-1.1:free on every tier (profiles tinsel-gc-<tier>):
+# meta/muse-ember-1.1:free on every tier (profiles ember-gc-<tier>):
 # high/med = max effort, low = medium effort. Tiers proposed per
 # references/tier-heuristics.md (open-ended/synthesis/sole-producer = high;
 # scoped category review = med; selection/verification/resolution = low).
@@ -222,4 +222,5 @@ rig = "*"
 name = "compound-engineering.ce-work"
 # --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
 provider = "gc-high"
+
 
