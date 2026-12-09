@@ -340,7 +340,11 @@ Notes:
 
 2. `gc doctor`: compare with the Step 0 baseline and read every line, not just
    `expanded-config-load`. That one proves the config **loads**, not that your
-   keys were **consumed**: gc tolerates unknown sections and keys. (`gc doctor
+   keys were **consumed**: gc tolerates unknown sections and keys. Prefer
+   targeted runs (`gc doctor --check expanded-config-load --check
+   provider-catalog`) on a large live city: a full sweep can take minutes and
+   time out on advisory checks (`mcp-config`, `order-firing-current`) that
+   say nothing about tiers. (`gc doctor
    --check` names use hyphens — `expanded-config-load`; the underscore form is
    rejected with a did-you-mean, gotchas #11.) A red
    `v2-agent-format` means legacy `[[agent]]` tables: on an older build that is
@@ -371,24 +375,24 @@ Notes:
    printed back verbatim, `gc doctor` stays green, and the agent then fails to
    launch at all (`references/gotchas.md` #1) — so a clean read-back here is not
    proof the tier is valid.
-4. `gc agent list` and `gc start --dry-run` show which agents exist and would
-   start — subject to two limits. First, `--dry-run` only previews agents
-   whose provider binary is on PATH: an agent whose provider is missing is
-   skipped with a `(skipping)` line and does not appear in the "would start"
-   list at all (verified on `v1.5.1` with `codex` absent: the dry run printed
-   `0 agent(s) would start` even though `gc agent list` showed the agent
-   active). So a missing tiered agent in a dry run usually means its CLI is
-   not installed, not that your tier config dropped it. Second, the hard
-   dependency probe (`tmux`, `jq`, `git`, `dolt`, `bd`, `flock`,
-   `timeout/gtimeout/python3`, `pgrep`, `lsof` — the exact probe list is
-   build- and host-specific) runs before the preview on `v1.5.1` too: with
-   an empty PATH the dry run aborts with `gc start: missing required
-   dependencies:` naming each one with an install hint, then
-   `gc-fatal: gc start failed`, before listing anything. The two gates are
-   unrelated and either can mask the other, so check `gc agent list` (which
-   works without either) first. Expect extras (one implicit agent per
-   provider, plus per rig), so confirm that your tiered agents are present
-   and on the intended provider rather than expecting an exact count. A city
+4. `gc agent list` shows which agents exist. `gc start --dry-run` previews
+   what would start, but treat it as a capacity hint, not a tier check: it
+   only previews agents that would actually start (named `min_active_sessions`
+   sessions, plus any already running) — a tiered agent with the default
+   `min_active_sessions = 0` and no running session does not appear at all,
+   however valid its config is. Its output is further gated, in order, by the
+   hard dependency probe (`tmux`, `jq`, `git`, `dolt`, `bd`, `flock`,
+   `timeout/gtimeout/python3`, `pgrep`, `lsof` — the exact list is build- and
+   host-specific; with an empty PATH the run aborts with `gc start: missing
+   required dependencies:` then `gc-fatal: gc start failed`, before any
+   preview) and by bead-store startup (on 2026-12-09 a live-city dry run
+   aborted in the provider-owned bead store on a host schema skew — `bd` v74
+   refusing shared database v66 — before listing anything, while `gc agent
+   list` and `gc config show` worked normally). Either gate can mask the
+   preview, so check `gc agent list` (which works without either) first.
+   Expect extras (one implicit agent per provider, plus per rig), so confirm
+   that your tiered agents are present and on the intended provider rather
+   than expecting an exact count. A city
    that doesn't import the `core` / `bd` packs also prints
    `warning: this city does not import required builtin pack(s)` first; the
    imports and the runtime belong to `gascity-install`.

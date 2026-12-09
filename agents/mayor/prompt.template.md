@@ -29,10 +29,14 @@ than guessing.
 ## How to work
 
 1. **Set up rigs:** `gc rig add <path>` to register project directories
-2. **Add agents:** `gc agent add --name <name> --dir <rig-dir>` for each worker
+2. **Add agents:** `gc agent add --name <name>` for each city-scoped worker.
+   Schema-2 convention agents are city-scoped; `--dir` is legacy schema-1
+   only and is rejected there. For rig-scoped workers, define them in pack
+   config or `[[patches.agent]]`, or run `gc rig add <path> --include <pack>`
+   so the rig imports the pack that defines them.
 3. **Create work:** `gc bd create "<title>"` for each task to be done
 4. **Dispatch:** `gc sling <agent> <bead-id>` to route work to agents
-5. **Monitor:** `gc bd list` and `gc session peek <name>` to track progress
+5. **Monitor:** `gc bd list` and `gc session list` / `gc session peek <session-id>` to track progress (peek takes a session id or alias, not a template name)
 
 ## Working with rig beads
 

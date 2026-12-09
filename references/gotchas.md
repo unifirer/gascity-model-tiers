@@ -385,11 +385,12 @@ needs the block.
 
 Three details worth knowing, all reproduced (v1.5.1):
 
-- **`workspace.provider` counts as a reference too.** A city whose agents all
-  point at `claude-high` still failed with
-  `- workspace.provider "claude": add [providers.claude] base = "builtin:claude"`
-  because `[workspace] provider` named the bare built-in. Declaring the
-  workspace's provider is not optional just because every agent uses a preset.
+- **`workspace.provider` counts as a reference too.** If `[workspace]
+  provider` names an undeclared preset (say `"claude-high"`), load fails with
+  `- workspace.provider "claude-high": add [providers.claude-high] with
+  command = ...` even when every agent points at declared providers.
+  Declaring the workspace's provider is not optional just because every
+  agent uses a preset.
 - **The hint adapts to the name.** For a name that isn't a built-in the block
   it prints changes: `provider "claude-high": add [providers.claude-high] with
   command = ...`. A preset you forgot to declare reads like that, not like the
@@ -402,7 +403,10 @@ Three details worth knowing, all reproduced (v1.5.1):
   may be the only evidence. Run the named check (`gc doctor --check
   expanded-config-load`) and `gc config show` to see the underlying error
   first; fixing the alias alone does not clear a load failure that sits in
-  front of it. (`gc doctor --check` names use hyphens: the underscore form
+  front of it. Snapshot the worktree before any `--fix` run: the flag also
+  applies safe mechanical migrations (see `gc doctor --help`), so review
+  `git status` / `git diff` afterwards in a pack city before keeping its
+  rewrites. (`gc doctor --check` names use hyphens: the underscore form
   `expanded_config_load` is rejected with `--check: no registered check
   matches "expanded_config_load" (did you mean "expanded-config-load"?)` —
   re-verified 2026-12-09.)
