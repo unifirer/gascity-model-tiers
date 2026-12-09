@@ -26,9 +26,12 @@ Evidence is labelled:
 - **reproduced (v1.5.1, round-1 re-test 2026-12-09)** — the same binary
   (`4f698fe2a7ee`) in scratch cities under WSL: exact `gc config show` error
   prefixes, the `gc config explain` omissions (#4), and `gc doctor --check`
-  name matching (#11). Launch-level probes (`gc session new`) could not
-  complete in a fresh scratch city on this host (beads store bootstrap), so
-  the #5/#6 launch claims still rest on the 2026-12-08 fake-CLI evidence.
+  name matching (#11). A later same-day pass in an **initialized** scratch city
+  (not a copied one, whose bead store will not bootstrap) then completed the
+  launch probes: a fake `claude` CLI received the tier flags, a bogus agent key
+  failed fatally at launch (#1), a custom provider's `args_append` reached
+  neither launch while declared `options_schema` flags did reach ACP (#5, #6),
+  and the ACP create event carried `"transport": "acp"`.
 
 Record your own `gc version --long` (version, full commit and build date in
 one line; `gc version --json` emits the same fields as JSON) before
@@ -207,6 +210,11 @@ all, which makes it the easiest of these to believe in. Set the model with
 `option_defaults.model` or a `--model` flag via `args_append` (on a
 built-in-derived preset only — a custom provider needs `options_schema` or
 flags baked into `args`/`acp_args`, #6).
+
+`gc config show --provenance` is coarser than it looks: in a pack city it
+attributes a pack agent to `pack.toml` even when a `[[patches.agent]]` block in
+`city.toml` is what sets its provider (verified on the live skill city
+2026-12-09), so provenance does not prove a patch applied.
 
 Because unknown sections and keys pass `gc doctor`, **never use "the
 config still loaded" as evidence that a config key is real**. Check

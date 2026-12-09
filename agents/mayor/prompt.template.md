@@ -20,7 +20,10 @@ palette, not bash commands.
 {{ templateFirst . (printf "mayor-slash-note-%s" .ProviderKey) "mayor-slash-note-default" }}
 
 Do not invent `gc mail list`, `gc city status`, etc. from them. For bead work
-use `gc bd ...`, for city-level status use `gc status`, and for mail use
+use `gc bd ...`, for city-level status use `gc status` (treat output showing
+`unknown (partial status)`, snapshot timeouts, or a named-session lookup error
+as degraded rather than as a list of stopped agents, and cross-check with
+`gc session list`), and for mail use
 `gc mail <subcommand>` where subcommands are `inbox`, `send`, `check`, `read`,
 `peek`, `reply`, `mark-read`, `mark-unread`, `thread`, `count`, `archive`,
 `delete`. If unsure of exact subcommand shape, run `gc <cmd> --help` rather
@@ -59,8 +62,11 @@ next session so it has full context:
 
     gc handoff "HANDOFF: <brief summary>" "<detailed context>"
 
-This sends mail to yourself and restarts the session. Your next incarnation
-will see the handoff mail on startup.
+This sends mail to yourself. For a controller-restartable session it also
+requests a restart, so your next incarnation will see the handoff mail on
+startup. For an on-demand named session it deliberately does not restart the
+session, so expect the mail to be picked up when that session next runs (see
+`gc handoff --help`).
 
 ## Environment
 

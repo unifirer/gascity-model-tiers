@@ -160,6 +160,13 @@ prevent most past errors:
    whether there is a `pack.toml` and an `agents/` folder or `[[agent]]`
    tables.)
 
+4. **Operate the city from one OS and toolchain.** Mixed Windows/WSL `bd` and
+   `gc` invocations against one store can wedge it (each side computes a
+   different store identity and refuses the other's proxy), after which even
+   read-only tier checks fail or time out. Run every command for a city from
+   the same side you administer it from, and treat a suddenly failing store as
+   an install/ops problem (`gascity-install`), not a tiering error.
+
 ### Step 1 — Gather what's missing
 
 Ask for everything in one message:
@@ -361,15 +368,24 @@ Notes:
    `args_append`, top-level `model =`) never appears at all. Where the build
    has it, `gc config explain --provider
    <name>` shows one provider (provider level only; read an agent's own
-   `option_defaults` from its file). Bare `gc config explain` lists agents but,
-   on `v1.5.1`, omits a pack-layout agent's `option_defaults` (built-in and
-   custom-schema providers alike) even when they are loaded; `--agent <name>`
-   does not restore them — its agent view stops at `name`/`provider` and omits
-   the agent's `args` too — and patch-applied `option_defaults` likewise show
-   under `gc config show` but not under `explain`. The provider view renders
-   `args` as a bare count (`args = [1]`), so it proves presence, not content.
-   So `gc config show` stays the
-   reliable view for tier keys.(re-verified 2026-12-09)
+   `option_defaults` from its file). `--agent` matches the agent's **local**
+   name: `dog`, `ce-work` and `mayor` resolve, while the qualified forms
+   `bd.dog`, `compound-engineering.ce-work` and `tiers/compound-engineering.ce-work`
+   fail with `no agents match filters` (verified on `v1.5.1`), so filter by the
+   name `gc config show` prints, not the name `gc agent list` prints. Bare
+   `gc config explain` lists agents but, on `v1.5.1`, omits a pack-layout
+   agent's `option_defaults` (built-in and custom-schema providers alike) even
+   when they are loaded; `--agent <name>` does not restore them, its agent view
+   stops at `name`/`provider` and omits the agent's `args` too, and
+   patch-applied `option_defaults` likewise show under `gc config show` but not
+   under `explain`. The provider view does render chain-contributed
+   `option_defaults.*` keys, but it renders `args` as a bare count
+   (`args = [1]`), so it proves presence, not content. So `gc config show` stays
+   the reliable view for tier keys. `gc config show --provenance` names the
+   source file per element, but it is coarser than it looks: in a pack city it
+   attributes a pack agent to `pack.toml` even when a `[[patches.agent]]` block
+   in `city.toml` sets its provider (verified live 2026-12-09), so use it to
+   locate top-level elements, not to prove a patch applied. (re-verified 2026-12-09)
    One limit worth knowing: `gc config show` does **not** check an agent's
    `option_defaults` keys against the provider's schema. An unsupported key is
    printed back verbatim, `gc doctor` stays green, and the agent then fails to
@@ -385,10 +401,11 @@ Notes:
    `timeout/gtimeout/python3`, `pgrep`, `lsof` — the exact list is build- and
    host-specific; with an empty PATH the run aborts with `gc start: missing
    required dependencies:` then `gc-fatal: gc start failed`, before any
-   preview) and by bead-store startup (on 2026-12-09 a live-city dry run
-   aborted in the provider-owned bead store on a host schema skew — `bd` v74
-   refusing shared database v66 — before listing anything, while `gc agent
-   list` and `gc config show` worked normally). Either gate can mask the
+   preview) and by bead-store startup (this gate is intermittent: a 2026-12-09
+   live-city dry run aborted in the provider-owned bead store on a host schema
+   skew, `bd` v74 refusing shared database v66, before listing anything, while
+   `gc agent list` and `gc config show` worked normally, and the same command
+   later that day completed with exit 0 once the store was healthy). Either gate can mask the
    preview, so check `gc agent list` (which works without either) first.
    Expect extras (one implicit agent per provider, plus per rig), so confirm
    that your tiered agents are present and on the intended provider rather

@@ -223,4 +223,8 @@ name = "compound-engineering.ce-work"
 # --- Intelligence requirement: high (open-ended judgment / sole producer / final synthesis; Muse Ember @ max effort via gc-high) ---
 provider = "gc-high"
 
+# Intelligence requirement: low (Dolt maintenance patrol loop)
+[[patches.agent]]
+name = "bd.dog"
+provider = "gc-low"
 

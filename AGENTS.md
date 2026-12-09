@@ -2,9 +2,13 @@ if a task is too big for one session, do not stop to ask, use sub-agents and swa
 
 instead of announcing what you will do next and stopping, do it immediately.
 
+finish all assigned tasks instead of stopping before they are done.
+
 MANY MCP tools ARE AVAILABLE IN TOOLPORT, INCLUDING EXA MCP FOR WEB SEARCH.
 
-keep all test ARTIFACTS in the temp folder.
+keep all test ARTIFACTS in the temp folder. keep root organized, do not have temporary files clutter it.
+
+reply in professional english.
 
 use beads workflow. available with the skill: /bd:prime
 

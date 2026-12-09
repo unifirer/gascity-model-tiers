@@ -1,3 +1,4 @@
 # --- Intelligence requirement: high (mayor: top-level orchestration and
-# judgment calls; Muse Ember @ max effort via gc-high; see city.toml) ---
+# judgment calls; Muse Ember @ max effort via gc-high; this file is the
+# record, no city.toml patch overrides it) ---
 provider = "gc-high"
