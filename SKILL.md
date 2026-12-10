@@ -177,6 +177,47 @@ prevent most past errors:
    reports (`gc agent list`, `gc config show`) before any mutating command.
    Kill only session ids your test created, never every id `gc session list`
    shows.
+6. **Pin the invocation's working directory when a launcher rewrites paths.
+   The WSL distro is a variable, not a constant.** A Windows `gc.cmd` ->
+   WSL launcher that `cd`s to a mapped path and execs the ELF can still
+   resolve the city under a different spelling inside `bd`, which then
+   fails with `scope ownership journal path drift for "city"` on every
+   store-touching command (`gc bd`, `gc sling`, `gc session list`) while
+   `gc agent list` and `gc config show` (config-only) stay green.
+   Which spelling is real depends on the distro `gc` actually runs in,
+   and the two spellings are not interchangeable across distros:
+   `docker-desktop` mounts the drive at `/mnt/host/j/...` (and also
+   answers `/mnt/j/...`), while `GasCity` mounts it at `/mnt/j/...` and
+   `/mnt/host/j/...` there is at best an empty skeleton with no
+   `city.toml`. The journal (`.gc/scope-ownership.json`) records one
+   spelling (`/mnt/host/...` on the retest host); from the other distro
+   that spelling may not resolve (rechecked 2026-12-11 on `v1.5.1`:
+   direct ELF in `GasCity` with `GC_CITY` aligned to `/mnt/j/...` and
+   cwd `/mnt/j/...` still drifted on every store-touching command).
+   Diagnose from the side `gc` actually runs on: identify that distro,
+   confirm `city.toml` exists under the journal's spelling **in that
+   distro**, and only then run the ELF and `bd` directly there with that
+   spelling as the working directory. Aligning `GC_CITY` and cwd is not
+   sufficient when the journal spelling is unreachable from that distro;
+   the drift is then an install/ops defect (`gascity-install`), not a
+   tiering error. Two launcher signatures belong here: a launcher that
+   rewrites a `--city` path by stripping `!!!` (`.../!!!skills/...`
+   becomes `.../skills/...`), and `gc status` reporting a supervisor
+   binary mismatch (a supervisor started from a different `gc` binary,
+   e.g. a distro-local `1.5.1-v74fork`, than the launcher ELF) — neither
+   is a tiering defect.
+7. **Existence-check provider commands before launching.** `gc doctor`
+   passing `provider-catalog` and `expanded-config-load` does not prove a
+   custom provider's `command` / `path_check` path exists on the host that
+   runs `gc` (reproduced 2026-12-10/11: `command =
+   "/root/.local/bin/gc-jcode"` was absent in the `GasCity` distro,
+   which has only a 72-byte `jcode` wrapper, while `docker-desktop` had
+   the 856-byte shim; in both cases the city loaded and every agent
+   resolved, and only a launch would have failed). Test the exact
+   `command` and `path_check` paths from the `gc` host (Step 0 item 6:
+   the distro is a variable) before calling a tier ready. A missing
+   shim is an install defect; a shim that exists but wraps the wrong
+   cloud is still Step 3 item 6's launched-command check.
 
 ### Step 1 — Gather what's missing
 
@@ -439,6 +480,34 @@ Notes:
    a template name fails earlier with `session not found: "<template>"` and
    never reaches the ACP check.
    (`references/acp-providers.md`, step 5.)
+   For a tmux (repl) session the mirror check is positive, not a refusal:
+   confirm the session reaches `active`, then read its launched process
+   (item 6) and its pane (`gc session peek <session-id>`). Exist-check the
+   provider `command`/`path_check` first (Step 0 item 7) so a missing shim
+   is not misread as a transport failure, and re-check `gc status` against
+   `gc session list`: on `v1.5.1` a degraded `gc status` (`unknown (partial
+   status)`, snapshot timeouts, a named-session lookup error, `0 running`)
+   coexists with a healthy `gc session list` showing the agent active, so
+   treat the disagreement as degraded status, not as stopped agents
+   (`references/gotchas.md` #14) — and if `gc status` reports a
+   supervisor binary mismatch, the supervisor was started from a
+   different `gc` binary than the one you invoked, which is an
+   install/ops split (Step 0 item 6), not a tiering result. To actually
+   start work: `gc sling <target>
+   <bead>` only routes (`gc.routed_to`); with no running session its poke
+   fails (`connecting to supervisor: ... no such file or directory`).
+   `gc start` registers the city and needs a live supervisor — on a host
+   with no per-user systemd it reports `gc supervisor install: per-user
+   systemd instance is not available ... run the supervisor detached` and
+   can still fail `supervisor did not become ready`; bring the supervisor
+   up detached (`gc supervisor start`) and re-run `gc start` until it
+   prints `City started under supervisor`. Then `gc session wake <id>`
+   (a guessed template name may collide with an existing session alias —
+   wake by session id), and only then deliver input: `gc session nudge` /
+   `gc session submit` can report delivery while the pane stays at its
+   prompt (pre-existing input, process snapshot degraded), so confirm by
+   `gc session peek <session-id>` / the pane capture that the text arrived
+   before assuming the agent is working (`references/gotchas.md` #14).
 6. Nothing above launches a session, so the only proof that a tier flag reaches
    the CLI is the launched process itself. Look at its arguments once (for
    example `ps -eo args | grep <cli>`) before calling a tier done. If a tier

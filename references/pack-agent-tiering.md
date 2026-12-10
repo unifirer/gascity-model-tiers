@@ -207,6 +207,21 @@ city import "bd": remote import <url> is locked but not cached at
 /root/.gc/cache/repos/<hash>; run "gc import install"
 ```
 
+`gc import install` itself shells out to `git clone` (and, on some hosts,
+`bash`), so the error's own remedy can fail circularly: on a
+`docker-desktop` WSL host reached through a Windows `gc.cmd` shim, retest
+2026-12-10 found `git` on PATH resolving to the Windows declick shim
+(`exec "C:/nvm4w/nodejs/node.exe" ...`, which dies relative to the city
+directory with `exit status 127`) and no `bash` at all (busybox `sh`
+only), giving `env: can't execute 'bash': No such file or directory`.
+Check `which git` and `which bash` on the host that runs `gc` before
+treating `gc import install` as a one-step fix; point them at real
+binaries first (`references/gotchas.md` #14). If the cache entry keeps
+disappearing between commands, re-run `gc import install` in the same
+invocation window as the command that needs the pack, and prefer a
+sha-pinned import (the `^0.1`-style semver range resolves through tag
+listing even for a locked entry on this host).
+
 `gc import add` remains the supported way to declare a pack (it fetches,
 writes `packs.lock`, and rewrites the `[imports.*]` entry), and `gc import
 status` prints the `packs.lock` digest and one line per pack. Local paths

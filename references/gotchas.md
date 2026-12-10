@@ -55,6 +55,7 @@ binary that prints a bare `dev`. Builds don't change in lockstep
 | `✗ v2-agent-format`, `this command requires a city directory with pack.toml`, or `PackV1 config surfaces are no longer supported` (every `gc` command fails) | #13 |
 | `applying patches: ... not found in merged config`, and every `gc` command fails | #10 |
 | `unsupported pre-1.0 rig.path`, `rig patch: name is required`, `use only one of dir or rig`, `overrides[N]: agent "<x>" not found in pack` — each aborts config load (`gc doctor` reports the red line) | `references/pack-agent-tiering.md` §3 |
+| `scope ownership journal path drift for "city"` (persists from the other distro even with `GC_CITY` aligned), `is locked but not cached ... run "gc import install"` (then `env: can't execute 'bash'` / a `/mnt/host/.../C:/...` git-interop clone failure), `No running sessions ... poke failed: connecting to supervisor`, `supervisor did not become ready`, supervisor binary mismatch in `gc status`, a `--city` path with `!!!` rewritten to strip it, `session alias already exists`, `unknown (partial status)` with `0 running` while `gc session list` shows the agent `active`, a delivered nudge/submit that never reaches the pane, or a provider `command`/`path_check` that doctor never flags | #14 |
 
 ---
 
@@ -492,3 +493,102 @@ What it means for tiering:
   treat an empty or absent `agent.toml` as a scaffold failure. A folder
   with either file alone is still discovered, so an absent `agent.toml` is
   normal for hand-written agents.
+
+## 14. Live-city bring-up traps on a Windows `gc.cmd` -> WSL host (v1.5.1)
+
+*Reproduced (v1.5.1, build `4f698fe2a7ee`) 2026-12-10/11 on the live
+`gascity-model-tiers` city through the Windows `gc.cmd` shim, across two
+WSL distros (`docker-desktop` and `GasCity`). None of these are tiering
+defects; each one masquerades as one until you run the ELF directly on
+the host that executes `gc`. The distro is a variable: which mount
+spelling is real, and which binaries exist, differs per distro (below).
+The durable repairs (shims, cache refills, supervisor start) are install
+state (`gascity-install`); what belongs here is recognizing the signatures
+and not misreading them.*
+
+- **Config loads, store commands drift.** Through `gc.cmd`, `gc agent
+  list` / `gc config show` worked but every store-touching command failed
+  with `classifying /mnt/j/audio/VAD/!!!skills/gascity-model-tiers for
+  the bd shared-server opt-out: scope ownership journal path drift for
+  "city"` (`gc bd show`, `gc sling ... --dry-run`, `gc session list`).
+  The journal (`.gc/scope-ownership.json`) records `/mnt/host/...`.
+  Recheck 2026-12-11: in `docker-desktop` both spellings resolve to the
+  full city; in `GasCity` the city resolves only at `/mnt/j/...` and
+  `/mnt/host/j/...` has no `city.toml`, so direct-ELF runs there with
+  `GC_CITY` aligned to `/mnt/j/...` still drift. Running the ELF directly
+  only helps in a distro where the journal spelling actually resolves;
+  verify `city.toml` exists under that spelling in that distro first.
+  See SKILL.md Step 0 item 6.
+- **Locked-but-not-cached is circular until `bash` and `git` work.**
+  `expanded-config-load` failed with `city import "compound-engineering":
+  remote import ... is locked but not cached at
+  /root/.gc/cache/repos/<hash>; run "gc import install"`, and the cache
+  kept losing that entry between commands. `gc import install` itself
+  then failed two ways in sequence: first the `git` on PATH inside
+  `docker-desktop` was the Windows declick shim
+  (`exec "C:/nvm4w/nodejs/node.exe" ...`), which resolves relative to the
+  city directory and dies with
+  `.../gascity-model-tiers/C:/nvm4w/nodejs/node.exe: No such file or directory: exit status 127`;
+  after `git` was pointed at a real git, the clone died with
+  `env: can't execute 'bash': No such file or directory` (this distro has
+  busybox `sh` only). Only with both a working `git` and a `bash` on the
+  `gc` host's PATH does `gc import install` refill the cache
+  (`Installed 3 remote import(s) into /root/.gc/cache/repos`). The distro
+  does ship real `/usr/bin/git`, `/usr/bin/jq`, `/usr/bin/tmux`; the
+  breakage is PATH shadowing by Windows interop shims, so check
+  `which git` / `which bd` on the `gc` host before trusting doctor's
+  `git-binary` line (doctor reports the first PATH hit, working or not).
+- **A stale Dolt proxy record wedges `bd` (and therefore sessions).**
+  `gc session list` failed with `backend cleanup refused for unverifiable
+  process pid ... recorded at .../.beads/dolt/proxy-child.pid: root
+  identity mismatch ... stop the recorded process ... then quarantine the
+  record manually by renaming ... to ...proxy-child.pid.stale-<unix-timestamp>`.
+  The recorded pid did not exist on either side (dead proxy from a prior
+  run), so quarantining the record as instructed unblocked `bd list`
+  instantly. Do not kill a live pid named there without checking it first.
+- **Sling routes, the supervisor wakes.** `gc sling mayor <bead>` reported
+  `already routed to mayor — skipping (idempotent)` and, with `--nudge`,
+  `No running sessions for "mayor"; poke failed: connecting to supervisor:
+  dial unix /mnt/host/wslg/runtime-dir/gc/supervisor.sock: connect: no such
+  file or directory`. Routing is not execution. `gc start` then printed
+  `gc supervisor install: per-user systemd instance is not available
+  (systemctl --user could not reach the user manager) ... run the supervisor
+  detached` and `gc supervisor start: supervisor did not become ready`,
+  keeping the registration. `gc supervisor start` detached brought it up
+  (`Supervisor started (PID ...)`), a second `gc start` printed
+  `City started under supervisor`, and `gc session wake <session-id>`
+  moved the mayor `asleep -> active`. `gc session new mayor --no-attach`
+  is not a substitute when the alias is taken:
+  `session alias already exists: "mayor" conflicts with session name on
+  gmt-wisp-<id>` — wake the existing session by id instead.
+- **`gc status` degraded does not mean agents stopped.** `gc status`
+  returned degraded/partial output (`unknown (partial status)`, snapshot
+  timeouts, a mayor lookup error, `0 running`) while `gc session list`
+  showed the mayor `active` with the correct tier flags in its launched
+  command (`jcode.exe repl --provider-profile ember-gc-high -m ...`).
+  Cross-check with `gc session list` before concluding anything stopped;
+  this disagreement is tracked upstream (bead `gmt-8ps.2`).
+- **Delivered input can still miss the pane.** `gc session nudge` and
+  `gc session submit ... --intent interrupt_now` reported delivery
+  (`Submitted to <id>`), and `gc mail send mayor ... --notify` was
+  accepted, yet `gc session peek <id>` / the tmux pane capture stayed at
+  the repl prompt with the text only partially echoed (`> bead`), while
+  the supervisor logged `tmux state cache: process snapshot degraded ...
+  fetching process snapshot: exit status 1`. Treat `peek`/pane capture as
+  the delivery witness, not the submit exit code.
+- **Doctor never existence-checks a custom provider command.** With
+  `command = "/root/.local/bin/gc-jcode"`, `expanded-config-load` and
+  `provider-catalog` passed and every agent resolved in both distros,
+  yet the file was absent in `GasCity` (only a 72-byte `jcode` wrapper
+  to `/mnt/c/.../jcode.exe`) while present in `docker-desktop` (856-byte
+  shim); only a launch proves the shim exists. Exist-check
+  `command`/`path_check` on the `gc` host (SKILL.md Step 0 item 7).
+- **`!!!` stripped and supervisor binary mismatch.** A launcher that
+  rewrites a `--city` argument can strip `!!!` (`.../!!!skills/...`
+  becomes `.../skills/...`, `gc import status` then reports
+  `not a city or pack directory` for the rewritten path), and
+  `gc status` can warn that the running supervisor was started from a
+  different `gc` binary than the launcher ELF (distro-local
+  `1.5.1-v74fork` vs the go-bin ELF). Neither signature is a tiering
+  defect; quote `!`-paths defensively and check which binary started
+  the supervisor before trusting `gc status` (SKILL.md Step 0 item 6).
